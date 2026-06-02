@@ -1,0 +1,47 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Album {
+  id        String   @id @default(cuid())
+  name      String
+  photos    Photo[]
+  devices   Device[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Photo {
+  id           String   @id @default(cuid())
+  albumId      String
+  filename     String
+  originalName String
+  mimeType     String
+  size         Int
+  width        Int?
+  height       Int?
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+  album        Album    @relation(fields: [albumId], references: [id], onDelete: Cascade)
+}
+
+model Device {
+  id             String   @id @default(cuid())
+  name           String
+  slug           String   @unique
+  albumId        String?
+  intervalSeconds Int     @default(10)
+  mode           String   @default("sequential")
+  showClock      Boolean  @default(true)
+  showCalendar   Boolean  @default(false)
+  widgetPosition String   @default("top-right")
+  lastSeenAt     DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  album          Album?   @relation(fields: [albumId], references: [id], onDelete: SetNull)
+}

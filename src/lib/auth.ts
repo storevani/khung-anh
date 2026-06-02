@@ -1,0 +1,52 @@
+import { cookies } from "next/headers";
+import crypto from "crypto";
+
+const SESSION_SECRET = process.env.ADMIN_PASSWORD || "default-secret";
+const SESSION_COOKIE = "admin_session";
+const SESSION_MAX_AGE = 7 * 24 * 60 * 60; // 7 days
+
+function hmac(data: string): string {
+  return crypto.createHmac("sha256", SESSION_SECRET).update(data).digest("hex");
+}
+
+export function createSessionToken(username: string): string {
+  const payload = `${username}:${Date.now()}`;
+  const signature = hmac(payload);
+  return `${Buffer.from(payload).toString("base64")}.${signature}`;
+}
+
+export function verifySessionToken(token: string): boolean {
+  try {
+    const [payloadB64, signature] = token.split(".");
+    if (!payloadB64 || !signature) return false;
+    const payload = Buffer.from(payloadB64, "base64").toString();
+    const expected = hmac(payload);
+    return signature === expected;
+  } catch {
+    return false;
+  }
+}
+
+export function setSessionCookie(token: string) {
+  cookies().set(SESSION_COOKIE, token, {
+    httpOnly: true,
+    secure: false,
+    sameSite: "lax",
+    maxAge: SESSION_MAX_AGE,
+    path: "/",
+  });
+}
+
+export function clearSessionCookie() {
+  cookies().delete(SESSION_COOKIE);
+}
+
+export function getSessionToken(): string | undefined {
+  return cookies().get(SESSION_COOKIE)?.value;
+}
+
+export function isAuthenticated(): boolean {
+  const token = getSessionToken();
+  if (!token) return false;
+  return verifySessionToken(token);
+}
