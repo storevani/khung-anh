@@ -1,5 +1,5 @@
 import path from "path";
-import { mkdir, writeFile } from "fs/promises";
+import { mkdir, unlink, writeFile } from "fs/promises";
 import { prisma } from "@/lib/db";
 import {
   getOriginalRelativePath,
@@ -49,26 +49,34 @@ export async function storePhoto({
   const originalOutputPath = resolveRelativePhotoPath(filePath);
   const thumbnailOutputPath = resolveRelativePhotoPath(thumbnailPath);
 
-  await mkdir(path.dirname(originalOutputPath), { recursive: true });
-  await mkdir(path.dirname(thumbnailOutputPath), { recursive: true });
-  await writeFile(originalOutputPath, normalizedBuffer);
-  await sharp(normalizedBuffer)
-    .resize({ width: 400, height: 400, fit: "inside", withoutEnlargement: true })
-    .webp({ quality: 82 })
-    .toFile(thumbnailOutputPath);
+  try {
+    await mkdir(path.dirname(originalOutputPath), { recursive: true });
+    await mkdir(path.dirname(thumbnailOutputPath), { recursive: true });
+    await writeFile(originalOutputPath, normalizedBuffer);
+    await sharp(normalizedBuffer)
+      .resize({ width: 400, height: 400, fit: "inside", withoutEnlargement: true })
+      .webp({ quality: 82 })
+      .toFile(thumbnailOutputPath);
 
-  return prisma.photo.create({
-    data: {
-      albumId,
-      filename,
-      filePath,
-      thumbnailPath,
-      originalName,
-      mimeType: MIME_TYPES[format] || sourceMimeType,
-      size: normalizedBuffer.length,
-      width: normalized.info.width,
-      height: normalized.info.height,
-      sortOrder,
-    },
-  });
+    return await prisma.photo.create({
+      data: {
+        albumId,
+        filename,
+        filePath,
+        thumbnailPath,
+        originalName,
+        mimeType: MIME_TYPES[format] || sourceMimeType,
+        size: normalizedBuffer.length,
+        width: normalized.info.width,
+        height: normalized.info.height,
+        sortOrder,
+      },
+    });
+  } catch (error) {
+    await Promise.all([
+      unlink(originalOutputPath).catch(() => undefined),
+      unlink(thumbnailOutputPath).catch(() => undefined),
+    ]);
+    throw error;
+  }
 }

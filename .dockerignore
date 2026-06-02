@@ -12,6 +12,7 @@
 **/*.dbmdl
 **/*.jfm
 **/charts
+**/backups
 **/docker-compose*
 **/compose*
 **/Dockerfile*

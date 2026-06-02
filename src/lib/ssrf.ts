@@ -76,7 +76,13 @@ async function requestTarget(target: PublicTarget): Promise<IncomingMessage> {
   const client = target.url.protocol === "https:" ? https : http;
   return new Promise((resolve, reject) => {
     const request = client.get(target.url, {
-      lookup: (_hostname, _options, callback) => callback(null, target.address, target.family),
+      lookup: ((_hostname: string, options: { all?: boolean }, callback: (...args: unknown[]) => void) => {
+        if (options?.all) {
+          callback(null, [{ address: target.address, family: target.family }]);
+        } else {
+          callback(null, target.address, target.family);
+        }
+      }) as typeof dns.lookup,
     }, resolve);
     request.setTimeout(10000, () => request.destroy(new Error("Tải ảnh quá thời gian 10 giây")));
     request.on("error", reject);
