@@ -58,9 +58,10 @@ async function resolvePublicTarget(value: string): Promise<PublicTarget> {
   if (url.username || url.password) throw new Error("URL không được chứa thông tin đăng nhập");
   if (url.hostname.toLowerCase() === "localhost") throw new Error("Không cho phép localhost");
 
-  const addresses = net.isIP(url.hostname)
-    ? [{ address: url.hostname }]
-    : await dns.lookup(url.hostname, { all: true });
+  const hostname = url.hostname.replace(/^\[|\]$/g, "");
+  const addresses = net.isIP(hostname)
+    ? [{ address: hostname }]
+    : await dns.lookup(hostname, { all: true });
   if (addresses.length === 0 || addresses.some(({ address }) => isBlockedIp(address))) {
     throw new Error("URL trỏ tới địa chỉ private hoặc local");
   }
@@ -84,6 +85,8 @@ async function requestTarget(target: PublicTarget): Promise<IncomingMessage> {
         }
       }) as typeof dns.lookup,
     }, resolve);
+    const absoluteTimeout = setTimeout(() => request.destroy(new Error("Tải ảnh quá thời gian 10 giây")), 10000);
+    request.on("close", () => clearTimeout(absoluteTimeout));
     request.setTimeout(10000, () => request.destroy(new Error("Tải ảnh quá thời gian 10 giây")));
     request.on("error", reject);
   });
@@ -123,13 +126,22 @@ export async function fetchPublicImage(value: string): Promise<{ buffer: Buffer;
       target = await resolvePublicTarget(new URL(location, target.url).toString());
       continue;
     }
-    if (status < 200 || status >= 300) throw new Error(`HTTP ${status}`);
+    if (status < 200 || status >= 300) {
+      response.destroy();
+      throw new Error(`HTTP ${status}`);
+    }
 
     const contentType = response.headers["content-type"]?.split(";")[0].trim().toLowerCase() || "";
-    if (!ALLOWED_CONTENT_TYPES.includes(contentType)) throw new Error("Content-Type không phải JPEG, PNG hoặc WebP");
+    if (!ALLOWED_CONTENT_TYPES.includes(contentType)) {
+      response.destroy();
+      throw new Error("Content-Type không phải JPEG, PNG hoặc WebP");
+    }
     const contentLength = Number(response.headers["content-length"] || 0);
     const maxBytes = getMaxUploadBytes();
-    if (contentLength > maxBytes) throw new Error("Ảnh vượt quá giới hạn dung lượng");
+    if (contentLength > maxBytes) {
+      response.destroy();
+      throw new Error("Ảnh vượt quá giới hạn dung lượng");
+    }
 
     return {
       buffer: await readLimitedBody(response, maxBytes),

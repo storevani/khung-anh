@@ -20,8 +20,13 @@ export function verifySessionToken(token: string): boolean {
     const [payloadB64, signature] = token.split(".");
     if (!payloadB64 || !signature) return false;
     const payload = Buffer.from(payloadB64, "base64").toString();
+    const timestamp = Number(payload.slice(payload.lastIndexOf(":") + 1));
+    if (!Number.isFinite(timestamp) || Date.now() - timestamp > SESSION_MAX_AGE * 1000) return false;
     const expected = hmac(payload);
-    return signature === expected;
+    const signatureBuffer = Buffer.from(signature, "hex");
+    const expectedBuffer = Buffer.from(expected, "hex");
+    return signatureBuffer.length === expectedBuffer.length &&
+      crypto.timingSafeEqual(signatureBuffer, expectedBuffer);
   } catch {
     return false;
   }

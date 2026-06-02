@@ -18,6 +18,7 @@ const EXTENSIONS: Record<string, string> = {
   png: "png",
   webp: "webp",
 };
+const ALLOWED_FORMATS = ["jpeg", "png", "webp"];
 
 export async function storePhoto({
   albumId,
@@ -42,6 +43,9 @@ export async function storePhoto({
 
   const normalizedBuffer = normalized.data;
   const format = normalized.info.format;
+  if (!ALLOWED_FORMATS.includes(format)) {
+    throw new Error("Invalid or unsupported image format");
+  }
   const ext = EXTENSIONS[format] || "jpg";
   const filename = `${Date.now()}-${sortOrder}.${ext}`;
   const filePath = getOriginalRelativePath(albumId, filename);

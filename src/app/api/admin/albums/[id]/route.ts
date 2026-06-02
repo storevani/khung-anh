@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { isAuthenticated } from "@/lib/auth";
+import { rm } from "fs/promises";
+import { resolveRelativePhotoPath } from "@/lib/photos";
 
 export async function GET(
   req: NextRequest,
@@ -68,6 +70,11 @@ export async function DELETE(
   await prisma.album.delete({
     where: { id: params.id },
   });
+  try {
+    await rm(resolveRelativePhotoPath(params.id), { recursive: true, force: true });
+  } catch {
+    // Keep the DB deletion successful if the filesystem was already cleaned up or is read-only.
+  }
 
   return NextResponse.json({ success: true });
 }

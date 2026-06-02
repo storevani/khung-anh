@@ -52,6 +52,11 @@ export async function POST(req: NextRequest) {
       const session = await tx.pairingSession.findUnique({ where: { code } });
       if (!session || session.status !== "PENDING") throw new Error("PAIRING_UNAVAILABLE");
       if (session.expiresAt.getTime() <= Date.now()) throw new Error("PAIRING_EXPIRED");
+      const reserved = await tx.pairingSession.updateMany({
+        where: { id: session.id, status: "PENDING", expiresAt: { gt: new Date() } },
+        data: { status: "CLAIMED" },
+      });
+      if (reserved.count !== 1) throw new Error("PAIRING_UNAVAILABLE");
 
       const device = await tx.device.create({
         data: {
@@ -69,7 +74,7 @@ export async function POST(req: NextRequest) {
       });
       await tx.pairingSession.update({
         where: { id: session.id },
-        data: { status: "CLAIMED", deviceId: device.id },
+        data: { deviceId: device.id },
       });
       return device;
     });
