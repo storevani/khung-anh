@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { isAuthenticated } from "@/lib/auth";
-import { generateSlug } from "@/lib/utils";
+import { generateSlug, slugify, isValidSlug } from "@/lib/utils";
 
 export async function GET() {
   if (!isAuthenticated()) {
@@ -36,7 +36,29 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Name is required" }, { status: 400 });
   }
 
-  const slug = generateSlug(12);
+  // Use custom slug if provided, otherwise generate from name
+  let slug: string;
+  if (body.slug && typeof body.slug === "string" && body.slug.trim().length > 0) {
+    slug = body.slug.trim().toLowerCase();
+  } else {
+    slug = slugify(name);
+  }
+
+  if (!slug || !isValidSlug(slug)) {
+    return NextResponse.json(
+      { error: "Slug không hợp lệ. Chỉ dùng chữ thường, số và dấu gạch ngang (2-60 ký tự)." },
+      { status: 400 }
+    );
+  }
+
+  // Check slug uniqueness
+  const existing = await prisma.device.findUnique({ where: { slug } });
+  if (existing) {
+    return NextResponse.json(
+      { error: `Slug "${slug}" đã tồn tại. Vui lòng chọn slug khác.` },
+      { status: 409 }
+    );
+  }
 
   const device = await prisma.device.create({
     data: {

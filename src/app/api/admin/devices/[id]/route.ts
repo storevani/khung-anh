@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { isAuthenticated } from "@/lib/auth";
+import { isValidSlug } from "@/lib/utils";
 
 export async function GET(
   req: NextRequest,
@@ -33,6 +34,7 @@ export async function PUT(
   const body = await req.json();
   const {
     name,
+    slug,
     albumId,
     intervalSeconds,
     mode,
@@ -50,6 +52,24 @@ export async function PUT(
   if (showClock !== undefined) data.showClock = showClock;
   if (showCalendar !== undefined) data.showCalendar = showCalendar;
   if (widgetPosition !== undefined) data.widgetPosition = widgetPosition;
+
+  if (slug !== undefined && typeof slug === "string" && slug.trim().length > 0) {
+    const newSlug = slug.trim().toLowerCase();
+    if (!isValidSlug(newSlug)) {
+      return NextResponse.json(
+        { error: "Slug không hợp lệ. Chỉ dùng chữ thường, số và dấu gạch ngang (2-60 ký tự)." },
+        { status: 400 }
+      );
+    }
+    const existing = await prisma.device.findUnique({ where: { slug: newSlug } });
+    if (existing && existing.id !== params.id) {
+      return NextResponse.json(
+        { error: `Slug "${newSlug}" đã tồn tại.` },
+        { status: 409 }
+      );
+    }
+    data.slug = newSlug;
+  }
 
   const device = await prisma.device.update({
     where: { id: params.id },

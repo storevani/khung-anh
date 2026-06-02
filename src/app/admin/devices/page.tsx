@@ -28,6 +28,7 @@ export default function DevicesPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState({
     name: "",
+    slug: "",
     albumId: "",
     intervalSeconds: "10",
     mode: "sequential",
@@ -35,6 +36,8 @@ export default function DevicesPage() {
     showCalendar: false,
     widgetPosition: "top-right",
   });
+  const [slugManual, setSlugManual] = useState(false);
+  const [saveError, setSaveError] = useState("");
 
   useEffect(() => {
     Promise.all([fetchDevices(), fetchAlbums()]);
@@ -51,9 +54,36 @@ export default function DevicesPage() {
     if (res.ok) setAlbums(await res.json());
   };
 
+  const slugify = (text: string) => {
+    const map: Record<string, string> = {
+      à:"a",á:"a",ả:"a",ã:"a",ạ:"a",ă:"a",ằ:"a",ắ:"a",ẳ:"a",ẵ:"a",ặ:"a",
+      â:"a",ầ:"a",ấ:"a",ẩ:"a",ẫ:"a",ậ:"a",è:"e",é:"e",ẻ:"e",ẽ:"e",ẹ:"e",
+      ê:"e",ề:"e",ế:"e",ể:"e",ễ:"e",ệ:"e",ì:"i",í:"i",ỉ:"i",ĩ:"i",ị:"i",
+      ò:"o",ó:"o",ỏ:"o",õ:"o",ọ:"o",ô:"o",ồ:"o",ố:"o",ổ:"o",ỗ:"o",ộ:"o",
+      ơ:"o",ờ:"o",ớ:"o",ở:"o",ỡ:"o",ợ:"o",ù:"u",ú:"u",ủ:"u",ũ:"u",ụ:"u",
+      ư:"u",ừ:"u",ứ:"u",ử:"u",ữ:"u",ự:"u",ỳ:"y",ý:"y",ỷ:"y",ỹ:"y",ỵ:"y",đ:"d",
+    };
+    return text.split("").map(ch => map[ch.toLowerCase()] || ch.toLowerCase()).join("")
+      .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").replace(/-{2,}/g, "-");
+  };
+
+  const handleNameChange = (name: string) => {
+    const newForm = { ...form, name };
+    if (!slugManual && !editingId) {
+      newForm.slug = slugify(name);
+    }
+    setForm(newForm);
+  };
+
+  const handleSlugChange = (slug: string) => {
+    setSlugManual(true);
+    setForm({ ...form, slug: slug.toLowerCase().replace(/[^a-z0-9-]/g, "") });
+  };
+
   const resetForm = () => {
     setForm({
       name: "",
+      slug: "",
       albumId: "",
       intervalSeconds: "10",
       mode: "sequential",
@@ -63,12 +93,15 @@ export default function DevicesPage() {
     });
     setShowCreate(false);
     setEditingId(null);
+    setSlugManual(false);
+    setSaveError("");
   };
 
   const startEdit = (device: Device) => {
     setEditingId(device.id);
     setForm({
       name: device.name,
+      slug: device.slug,
       albumId: device.albumId || "",
       intervalSeconds: String(device.intervalSeconds),
       mode: device.mode,
@@ -77,39 +110,31 @@ export default function DevicesPage() {
       widgetPosition: device.widgetPosition,
     });
     setShowCreate(false);
+    setSlugManual(true);
+    setSaveError("");
   };
 
   const saveDevice = async () => {
-    if (editingId) {
-      const res = await fetch(`/api/admin/devices/${editingId}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...form,
-          albumId: form.albumId || null,
-          showClock: form.showClock,
-          showCalendar: form.showCalendar,
-        }),
-      });
-      if (res.ok) {
-        resetForm();
-        fetchDevices();
-      }
+    setSaveError("");
+    const payload = {
+      ...form,
+      albumId: form.albumId || null,
+      showClock: form.showClock,
+      showCalendar: form.showCalendar,
+    };
+    const url = editingId ? `/api/admin/devices/${editingId}` : "/api/admin/devices";
+    const method = editingId ? "PUT" : "POST";
+    const res = await fetch(url, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) {
+      resetForm();
+      fetchDevices();
     } else {
-      const res = await fetch("/api/admin/devices", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...form,
-          albumId: form.albumId || null,
-          showClock: form.showClock,
-          showCalendar: form.showCalendar,
-        }),
-      });
-      if (res.ok) {
-        resetForm();
-        fetchDevices();
-      }
+      const err = await res.json().catch(() => ({ error: "Lỗi không xác định" }));
+      setSaveError(err.error || "Lỗi lưu thiết bị");
     }
   };
 
@@ -144,15 +169,32 @@ export default function DevicesPage() {
   const formFields = (
     <div className="bg-white p-6 rounded-lg shadow space-y-4">
       <h3 className="font-bold text-lg">{editingId ? "Sửa thiết bị" : "Tạo thiết bị mới"}</h3>
+      {saveError && (
+        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-2 rounded-md text-sm">{saveError}</div>
+      )}
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-1">Tên thiết bị</label>
         <input
           type="text"
           value={form.name}
-          onChange={(e) => setForm({ ...form, name: e.target.value })}
+          onChange={(e) => handleNameChange(e.target.value)}
           className="w-full px-3 py-2 border rounded-md"
           placeholder="VD: Phòng khách"
         />
+      </div>
+      <div>
+        <label className="block text-sm font-medium text-gray-700 mb-1">
+          Slug (đường dẫn player)
+          <span className="text-gray-400 font-normal ml-1">— /play/{form.slug || "..."}</span>
+        </label>
+        <input
+          type="text"
+          value={form.slug}
+          onChange={(e) => handleSlugChange(e.target.value)}
+          className="w-full px-3 py-2 border rounded-md font-mono text-sm"
+          placeholder="VD: phong-khach"
+        />
+        <p className="text-xs text-gray-400 mt-1">Chỉ dùng chữ thường, số và dấu gạch ngang. Tự tạo từ tên nếu để trống.</p>
       </div>
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-1">Album</label>
