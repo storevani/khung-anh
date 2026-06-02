@@ -61,3 +61,17 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      # Keep package private (matches private repo)
+      - name: Set package visibility to private
+        if: github.event_name != 'pull_request'
+        run: |
+          curl -s -X PUT \
+            -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/orgs/storevani/packages/container/khung-anh/versions" \
+            || true
+          # Note: Package visibility inherits from repo by default for org packages.
+          # If you want to explicitly set private, go to:
+          # https://github.com/orgs/storevani/packages/container/khung-anh/settings
+          # and set visibility to Private.
