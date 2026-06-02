@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { isAuthenticated } from "@/lib/auth";
-import { generateSlug, slugify, isValidSlug } from "@/lib/utils";
+import { slugify, isValidSlug } from "@/lib/utils";
+import { isValidImageFit } from "@/lib/device";
 
 export async function GET() {
   if (!isAuthenticated()) {
@@ -30,10 +31,16 @@ export async function POST(req: NextRequest) {
     showClock = true,
     showCalendar = false,
     widgetPosition = "top-right",
+    imageFit = "blur-background",
+    scheduleEnabled = false,
   } = body;
 
   if (!name || typeof name !== "string" || name.trim().length === 0) {
     return NextResponse.json({ error: "Name is required" }, { status: 400 });
+  }
+
+  if (!isValidImageFit(imageFit)) {
+    return NextResponse.json({ error: "Invalid imageFit" }, { status: 400 });
   }
 
   // Use custom slug if provided, otherwise generate from name
@@ -70,6 +77,8 @@ export async function POST(req: NextRequest) {
       showClock,
       showCalendar,
       widgetPosition,
+      imageFit,
+      scheduleEnabled,
     },
     include: { album: true },
   });

@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start",
     "db:generate": "prisma generate",
-    "db:push": "prisma db push"
+    "db:push": "prisma db push",
+    "photos:generate-thumbnails": "node scripts/generate-missing-thumbnails.mjs",
+    "backup": "bash scripts/backup.sh"
   },
   "dependencies": {
     "next": "^14.2.0",

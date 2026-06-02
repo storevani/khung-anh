@@ -18,9 +18,11 @@ interface DeviceConfig {
   showClock: boolean;
   showCalendar: boolean;
   widgetPosition: string;
+  imageFit: string;
 }
 
 interface PlayerData {
+  state: "play" | "sleep";
   device: DeviceConfig;
   album: { id: string; name: string } | null;
   photos: Photo[];
@@ -92,7 +94,11 @@ export default function PlayerPage() {
   const [transitionSeed, setTransitionSeed] = useState(0);
   const [time, setTime] = useState(new Date());
   const [error, setError] = useState("");
+  const [cursorVisible, setCursorVisible] = useState(true);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const playerRef = useRef<HTMLDivElement | null>(null);
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
+  const cursorTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const shuffledRef = useRef<number[]>([]);
 
   const fetchConfig = useCallback(async () => {
@@ -146,6 +152,22 @@ export default function PlayerPage() {
     return () => clearInterval(timer);
   }, []);
 
+  const showCursorTemporarily = useCallback(() => {
+    setCursorVisible(true);
+    if (cursorTimeoutRef.current) clearTimeout(cursorTimeoutRef.current);
+    cursorTimeoutRef.current = setTimeout(() => setCursorVisible(false), 3000);
+  }, []);
+
+  useEffect(() => {
+    showCursorTemporarily();
+    const updateFullscreen = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", updateFullscreen);
+    return () => {
+      document.removeEventListener("fullscreenchange", updateFullscreen);
+      if (cursorTimeoutRef.current) clearTimeout(cursorTimeoutRef.current);
+    };
+  }, [showCursorTemporarily]);
+
   // Photo slideshow
   useEffect(() => {
     if (!data || !data.photos || data.photos.length === 0) return;
@@ -198,6 +220,18 @@ export default function PlayerPage() {
 
   const formatDate2 = formatDate(time);
 
+  const toggleFullscreen = async () => {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        await playerRef.current?.requestFullscreen();
+      }
+    } catch {
+      // Fullscreen may be blocked by browser or device policy.
+    }
+  };
+
   if (error) {
     return (
       <div className="min-h-screen bg-black flex items-center justify-center">
@@ -214,6 +248,38 @@ export default function PlayerPage() {
     return (
       <div className="min-h-screen bg-black flex items-center justify-center">
         <p className="text-white text-xl">Đang tải...</p>
+      </div>
+    );
+  }
+
+  if (data.state === "sleep") {
+    return (
+      <div
+        ref={playerRef}
+        onMouseMove={showCursorTemporarily}
+        onTouchStart={showCursorTemporarily}
+        className={`h-screen bg-black overflow-hidden relative ${cursorVisible ? "" : "cursor-none"}`}
+      >
+        <button
+          type="button"
+          onClick={toggleFullscreen}
+          className={`absolute bottom-4 right-4 z-30 rounded-md bg-black/45 px-3 py-2 text-sm text-white ring-1 ring-white/20 transition-opacity ${
+            cursorVisible ? "opacity-100" : "pointer-events-none opacity-0"
+          }`}
+        >
+          {isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"}
+        </button>
+        {data.device.showClock && (
+          <div className={`absolute ${getPositionClass(data.device.widgetPosition)} text-white pointer-events-none`}>
+            <div className="text-center">
+              <div className="text-[clamp(2.25rem,5.8vw,5rem)] font-light tracking-wider leading-none">
+                {formatTime(time)}
+              </div>
+              <div className="text-[clamp(0.95rem,2vw,1.75rem)] mt-3">{formatDate2.day}</div>
+              <div className="text-[clamp(0.8rem,1.6vw,1.35rem)] mt-1">{formatDate2.date}</div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -236,9 +302,20 @@ export default function PlayerPage() {
 
   const currentPhoto = photos[currentIndex % photos.length];
   const currentTransition = transitionClasses[transitionSeed % transitionClasses.length];
+  const imageFit = data.device.imageFit || "contain";
+  const mainPhotoClass = imageFit === "cover"
+    ? "h-full w-full object-cover"
+    : "max-h-screen max-w-full object-contain";
 
   return (
-    <div className="min-h-screen bg-black flex items-center justify-center overflow-hidden relative">
+    <div
+      ref={playerRef}
+      onMouseMove={showCursorTemporarily}
+      onTouchStart={showCursorTemporarily}
+      className={`h-screen bg-black flex items-center justify-center overflow-hidden relative ${
+        cursorVisible ? "" : "cursor-none"
+      }`}
+    >
       {/* Photo */}
       {currentPhoto && (
         <div
@@ -247,13 +324,34 @@ export default function PlayerPage() {
             fade ? "opacity-100 scale-100 blur-0" : "opacity-0 scale-[1.015] blur-sm"
           }`}
         >
+          {imageFit === "blur-background" && (
+            <>
+              <img
+                src={currentPhoto.url}
+                alt=""
+                aria-hidden="true"
+                className="absolute inset-0 h-full w-full scale-110 object-cover blur-3xl opacity-80"
+              />
+              <div className="absolute inset-0 bg-black/30" />
+            </>
+          )}
           <img
             src={currentPhoto.url}
             alt=""
-            className={`max-h-screen max-w-full object-contain will-change-transform ${currentTransition}`}
+            className={`relative z-10 ${mainPhotoClass} will-change-transform ${currentTransition}`}
           />
         </div>
       )}
+
+      <button
+        type="button"
+        onClick={toggleFullscreen}
+        className={`absolute bottom-4 right-4 z-30 rounded-md bg-black/45 px-3 py-2 text-sm text-white ring-1 ring-white/20 backdrop-blur-sm transition-opacity hover:bg-black/65 ${
+          cursorVisible ? "opacity-100" : "pointer-events-none opacity-0"
+        }`}
+      >
+        {isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"}
+      </button>
 
       {/* Widget: Clock & Calendar */}
       {data.device.showClock && (

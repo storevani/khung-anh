@@ -22,7 +22,16 @@ export async function GET(
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  return NextResponse.json(album);
+  return NextResponse.json({
+    ...album,
+    photos: album.photos.map((photo) => ({
+      ...photo,
+      url: `/api/admin/albums/${params.id}/photo/${photo.filename}`,
+      thumbnailUrl: photo.thumbnailPath
+        ? `/api/admin/photos/${photo.id}/thumbnail`
+        : null,
+    })),
+  });
 }
 
 export async function PUT(

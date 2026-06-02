@@ -2,8 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { isAuthenticated } from "@/lib/auth";
 import { unlink } from "fs/promises";
-import path from "path";
-import { getPhotosDir } from "@/lib/utils";
+import { resolveOriginalPath, resolveThumbnailPath } from "@/lib/photos";
 
 export async function DELETE(
   req: NextRequest,
@@ -18,12 +17,15 @@ export async function DELETE(
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  const PHOTOS_DIR = getPhotosDir();
-  const filePath = path.join(PHOTOS_DIR, photo.albumId, photo.filename);
-  try {
-    await unlink(filePath);
-  } catch {
-    // file might already be deleted
+  const filePaths = [resolveOriginalPath(photo), resolveThumbnailPath(photo)].filter(
+    (filePath): filePath is string => Boolean(filePath)
+  );
+  for (const filePath of filePaths) {
+    try {
+      await unlink(filePath);
+    } catch {
+      // file might already be deleted
+    }
   }
 
   await prisma.photo.delete({ where: { id: params.id } });

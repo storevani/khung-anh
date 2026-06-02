@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import ScheduleManager from "./ScheduleManager";
 
 interface Album {
   id: string;
@@ -17,6 +18,8 @@ interface Device {
   showClock: boolean;
   showCalendar: boolean;
   widgetPosition: string;
+  imageFit: string;
+  scheduleEnabled: boolean;
   album: Album | null;
 }
 
@@ -35,6 +38,8 @@ export default function DevicesPage() {
     showClock: true,
     showCalendar: false,
     widgetPosition: "top-right",
+    imageFit: "blur-background",
+    scheduleEnabled: false,
   });
   const [slugManual, setSlugManual] = useState(false);
   const [saveError, setSaveError] = useState("");
@@ -90,6 +95,8 @@ export default function DevicesPage() {
       showClock: true,
       showCalendar: false,
       widgetPosition: "top-right",
+      imageFit: "blur-background",
+      scheduleEnabled: false,
     });
     setShowCreate(false);
     setEditingId(null);
@@ -108,6 +115,8 @@ export default function DevicesPage() {
       showClock: device.showClock,
       showCalendar: device.showCalendar,
       widgetPosition: device.widgetPosition,
+      imageFit: device.imageFit,
+      scheduleEnabled: device.scheduleEnabled,
     });
     setShowCreate(false);
     setSlugManual(true);
@@ -236,6 +245,18 @@ export default function DevicesPage() {
           </select>
         </div>
       </div>
+      <div>
+        <label className="block text-sm font-medium text-gray-700 mb-1">Cách hiển thị ảnh</label>
+        <select
+          value={form.imageFit}
+          onChange={(e) => setForm({ ...form, imageFit: e.target.value })}
+          className="w-full px-3 py-2 border rounded-md"
+        >
+          <option value="contain">Contain - hiển thị đầy đủ ảnh</option>
+          <option value="cover">Cover - phủ kín màn hình</option>
+          <option value="blur-background">Blur background - ảnh đầy đủ trên nền mờ</option>
+        </select>
+      </div>
       <div className="grid grid-cols-3 gap-4">
         <div>
           <label className="flex items-center gap-2">
@@ -273,6 +294,15 @@ export default function DevicesPage() {
           </select>
         </div>
       </div>
+      <label className="flex items-center gap-2">
+        <input
+          type="checkbox"
+          checked={form.scheduleEnabled}
+          onChange={(e) => setForm({ ...form, scheduleEnabled: e.target.checked })}
+          className="rounded"
+        />
+        <span className="text-sm font-medium text-gray-700">Bật lịch chiếu theo giờ</span>
+      </label>
       <div className="flex gap-2">
         <button
           onClick={saveDevice}
@@ -306,6 +336,7 @@ export default function DevicesPage() {
 
       {showCreate && formFields}
       {editingId && formFields}
+      {editingId && <ScheduleManager deviceId={editingId} albums={albums} />}
 
       <div className="bg-white shadow rounded-lg overflow-hidden">
         {devices.length === 0 ? (
@@ -319,6 +350,7 @@ export default function DevicesPage() {
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Album</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Interval</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Mode</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Image fit</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Widget</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Hành động</th>
               </tr>
@@ -331,6 +363,7 @@ export default function DevicesPage() {
                   <td className="px-6 py-4 text-sm text-gray-500">{device.album?.name || "—"}</td>
                   <td className="px-6 py-4 text-sm text-gray-500">{device.intervalSeconds}s</td>
                   <td className="px-6 py-4 text-sm text-gray-500">{device.mode}</td>
+                  <td className="px-6 py-4 text-sm text-gray-500">{device.imageFit}</td>
                   <td className="px-6 py-4 text-sm text-gray-500">
                     {device.showClock ? "🕐" : "—"} {device.showCalendar ? "📅" : ""} {device.widgetPosition}
                   </td>

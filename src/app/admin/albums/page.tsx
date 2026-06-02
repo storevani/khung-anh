@@ -7,6 +7,8 @@ interface Photo {
   filename: string;
   originalName: string;
   sortOrder: number;
+  url: string;
+  thumbnailUrl: string | null;
 }
 
 interface Album {
@@ -26,6 +28,10 @@ export default function AlbumsPage() {
   const [editName, setEditName] = useState("");
   const [uploading, setUploading] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [showImportUrl, setShowImportUrl] = useState(false);
+  const [importUrls, setImportUrls] = useState("");
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState<{ successCount: number; failed: Array<{ url: string; reason: string }> } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -117,6 +123,27 @@ export default function AlbumsPage() {
       fetchAlbumDetail(selectedAlbum.id);
       fetchAlbums();
     }
+  };
+
+  const importFromUrls = async () => {
+    if (!selectedAlbum) return;
+    const urls = importUrls.split(/\r?\n/).map((url) => url.trim()).filter(Boolean);
+    setImporting(true);
+    setImportResult(null);
+    const res = await fetch(`/api/admin/albums/${selectedAlbum.id}/import-url`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ urls }),
+    });
+    const body = await res.json().catch(() => ({ error: "Import thất bại" }));
+    if (!res.ok) {
+      alert(body.error || "Import thất bại");
+    } else {
+      setImportResult(body);
+      fetchAlbumDetail(selectedAlbum.id);
+      fetchAlbums();
+    }
+    setImporting(false);
   };
 
   if (loading) return <p className="text-gray-500">Đang tải...</p>;
@@ -233,7 +260,7 @@ export default function AlbumsPage() {
           <div>
             <div className="flex justify-between items-center mb-4">
               <h2 className="text-xl font-bold text-gray-800">{selectedAlbum.name}</h2>
-              <div>
+              <div className="flex gap-2">
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -253,8 +280,51 @@ export default function AlbumsPage() {
                 >
                   {uploading ? "Đang upload..." : "📤 Upload ảnh"}
                 </button>
+                <button
+                  onClick={() => setShowImportUrl(!showImportUrl)}
+                  className="bg-indigo-600 text-white px-4 py-2 rounded-md text-sm hover:bg-indigo-700"
+                >
+                  Import từ URL
+                </button>
               </div>
             </div>
+
+            {showImportUrl && (
+              <div className="bg-white rounded-lg shadow p-4 mb-4 space-y-3">
+                <textarea
+                  value={importUrls}
+                  onChange={(e) => setImportUrls(e.target.value)}
+                  rows={6}
+                  placeholder={"https://example.com/photo-1.jpg\nhttps://example.com/photo-2.webp"}
+                  className="w-full px-3 py-2 border rounded-md font-mono text-sm"
+                />
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={importFromUrls}
+                    disabled={importing}
+                    className="bg-green-600 text-white px-4 py-2 rounded-md text-sm disabled:opacity-50"
+                  >
+                    {importing ? "Đang import..." : "Bắt đầu import"}
+                  </button>
+                  <span className="text-sm text-gray-500">Mỗi dòng một URL, tối đa 20 URL.</span>
+                </div>
+                {importResult && (
+                  <div className="text-sm">
+                    <p className="text-green-700">Import thành công: {importResult.successCount} ảnh.</p>
+                    {importResult.failed.length > 0 && (
+                      <div className="mt-2 text-red-700">
+                        <p>URL lỗi:</p>
+                        <ul className="list-disc pl-5">
+                          {importResult.failed.map((item, index) => (
+                            <li key={`${item.url}-${index}`}><span className="break-all">{item.url}</span>: {item.reason}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
             {detailLoading ? (
               <p className="text-gray-500">Đang tải...</p>
@@ -264,13 +334,14 @@ export default function AlbumsPage() {
                   <div key={photo.id} className="group relative">
                     <div className="aspect-square bg-gray-100 rounded-lg overflow-hidden">
                       <img
-                        src={`/api/player/${selectedAlbum.id}/../photo/${photo.filename}`}
+                        src={photo.thumbnailUrl || photo.url}
                         alt={photo.originalName}
                         className="w-full h-full object-cover"
                         onError={(e) => {
-                          // Try alternative URL
                           const img = e.target as HTMLImageElement;
-                          img.src = `/api/admin/albums/${selectedAlbum.id}/photo/${photo.filename}`;
+                          if (img.src !== new URL(photo.url, window.location.origin).href) {
+                            img.src = photo.url;
+                          }
                         }}
                       />
                     </div>

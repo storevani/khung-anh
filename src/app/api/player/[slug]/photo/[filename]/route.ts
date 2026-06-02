@@ -1,25 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { readFile } from "fs/promises";
-import path from "path";
-import { getPhotosDir } from "@/lib/utils";
+import { resolveOriginalPath } from "@/lib/photos";
+import { getEffectivePlaybackForSlug } from "@/lib/playback";
 
 export async function GET(
   req: NextRequest,
   { params }: { params: { slug: string; filename: string } }
 ) {
-  const device = await prisma.device.findUnique({
-    where: { slug: params.slug },
-    select: { albumId: true },
-  });
+  const playback = await getEffectivePlaybackForSlug(params.slug);
 
-  if (!device || !device.albumId) {
+  if (!playback?.albumId || playback.state !== "play") {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
   const photo = await prisma.photo.findFirst({
     where: {
-      albumId: device.albumId,
+      albumId: playback.albumId,
       filename: params.filename,
     },
   });
@@ -28,8 +25,7 @@ export async function GET(
     return NextResponse.json({ error: "Photo not found" }, { status: 404 });
   }
 
-  const PHOTOS_DIR = getPhotosDir();
-  const filePath = path.join(PHOTOS_DIR, device.albumId, photo.filename);
+  const filePath = resolveOriginalPath(photo);
 
   try {
     const data = await readFile(filePath);

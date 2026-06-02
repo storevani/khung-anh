@@ -35,10 +35,18 @@ export default function DashboardPage() {
     }
   };
 
-  const isOnline = (lastSeenAt: string | null) => {
-    if (!lastSeenAt) return false;
+  const getStatus = (lastSeenAt: string | null) => {
+    if (!lastSeenAt) return "never";
     const diff = Date.now() - new Date(lastSeenAt).getTime();
-    return diff < 30000; // 30 seconds
+    return diff <= 45000 ? "online" : "offline";
+  };
+
+  const formatLastSeen = (lastSeenAt: string | null) => {
+    if (!lastSeenAt) return "Chưa từng kết nối";
+    const seconds = Math.max(0, Math.floor((Date.now() - new Date(lastSeenAt).getTime()) / 1000));
+    if (seconds < 60) return `${seconds} giây trước`;
+    if (seconds < 3600) return `${Math.floor(seconds / 60)} phút trước`;
+    return new Date(lastSeenAt).toLocaleString("vi-VN");
   };
 
   const copyPlayerUrl = (slug: string) => {
@@ -97,7 +105,7 @@ export default function DashboardPage() {
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
               {devices.map((device: Device) => {
-                const online = isOnline(device.lastSeenAt);
+                const status = getStatus(device.lastSeenAt);
                 return (
                   <tr key={device.id}>
                     <td className="px-6 py-4 whitespace-nowrap font-medium text-gray-900">
@@ -112,18 +120,18 @@ export default function DashboardPage() {
                     <td className="px-6 py-4 whitespace-nowrap">
                       <span
                         className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                          online
+                          status === "online"
                             ? "bg-green-100 text-green-800"
-                            : "bg-red-100 text-red-800"
+                            : status === "offline"
+                            ? "bg-red-100 text-red-800"
+                            : "bg-gray-100 text-gray-700"
                         }`}
                       >
-                        {online ? "🟢 Online" : "🔴 Offline"}
+                        {status === "online" ? "Online" : status === "offline" ? "Offline" : "Never seen"}
                       </span>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                      {device.lastSeenAt
-                        ? new Date(device.lastSeenAt).toLocaleString("vi-VN")
-                        : "Chưa có"}
+                      {formatLastSeen(device.lastSeenAt)}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm">
                       <button
@@ -132,6 +140,14 @@ export default function DashboardPage() {
                       >
                         📋 Copy URL
                       </button>
+                      <a
+                        href={`/play/${device.slug}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-green-600 hover:text-green-800"
+                      >
+                        Preview
+                      </a>
                     </td>
                   </tr>
                 );

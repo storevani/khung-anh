@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { isAuthenticated } from "@/lib/auth";
 import { isValidSlug } from "@/lib/utils";
+import { isValidImageFit } from "@/lib/device";
 
 export async function GET(
   req: NextRequest,
@@ -41,6 +42,8 @@ export async function PUT(
     showClock,
     showCalendar,
     widgetPosition,
+    imageFit,
+    scheduleEnabled,
   } = body;
 
   const data: Record<string, unknown> = {};
@@ -52,6 +55,13 @@ export async function PUT(
   if (showClock !== undefined) data.showClock = showClock;
   if (showCalendar !== undefined) data.showCalendar = showCalendar;
   if (widgetPosition !== undefined) data.widgetPosition = widgetPosition;
+  if (imageFit !== undefined) {
+    if (!isValidImageFit(imageFit)) {
+      return NextResponse.json({ error: "Invalid imageFit" }, { status: 400 });
+    }
+    data.imageFit = imageFit;
+  }
+  if (scheduleEnabled !== undefined) data.scheduleEnabled = Boolean(scheduleEnabled);
 
   if (slug !== undefined && typeof slug === "string" && slug.trim().length > 0) {
     const newSlug = slug.trim().toLowerCase();

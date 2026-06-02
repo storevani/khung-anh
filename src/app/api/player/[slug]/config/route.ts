@@ -1,41 +1,40 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { getEffectivePlaybackForSlug } from "@/lib/playback";
 
 export async function GET(
   req: NextRequest,
   { params }: { params: { slug: string } }
 ) {
-  const device = await prisma.device.findUnique({
-    where: { slug: params.slug },
-    include: {
-      album: {
-        include: {
-          photos: {
-            orderBy: { sortOrder: "asc" },
-            select: { id: true, filename: true, originalName: true, sortOrder: true },
-          },
-        },
-      },
-    },
-  });
-
-  if (!device) {
+  const playback = await getEffectivePlaybackForSlug(params.slug);
+  if (!playback) {
     return NextResponse.json({ error: "Device not found" }, { status: 404 });
   }
 
-  if (!device.album) {
-    return NextResponse.json({
-      device: {
-        id: device.id,
-        name: device.name,
-        slug: device.slug,
-      },
-      album: null,
-      photos: [],
-    });
-  }
+  const { device, state, albumId, schedule } = playback;
+  const album = albumId
+    ? await prisma.album.findUnique({
+        where: { id: albumId },
+        include: {
+          photos: {
+            orderBy: { sortOrder: "asc" },
+            select: {
+              id: true,
+              filename: true,
+              originalName: true,
+              thumbnailPath: true,
+              sortOrder: true,
+            },
+          },
+        },
+      })
+    : null;
 
   return NextResponse.json({
+    state,
+    activeSchedule: schedule
+      ? { id: schedule.id, name: schedule.name, action: schedule.action }
+      : null,
     device: {
       id: device.id,
       name: device.name,
@@ -45,15 +44,19 @@ export async function GET(
       showClock: device.showClock,
       showCalendar: device.showCalendar,
       widgetPosition: device.widgetPosition,
+      imageFit: device.imageFit,
+      scheduleEnabled: device.scheduleEnabled,
     },
-    album: {
-      id: device.album.id,
-      name: device.album.name,
-    },
-    photos: device.album.photos.map((p) => ({
-      id: p.id,
-      filename: p.filename,
-      url: `/api/player/${params.slug}/photo/${p.filename}`,
-    })),
+    album: album ? { id: album.id, name: album.name } : null,
+    photos: album
+      ? album.photos.map((photo) => ({
+          id: photo.id,
+          filename: photo.filename,
+          url: `/api/player/${params.slug}/photo/${photo.filename}`,
+          thumbnailUrl: photo.thumbnailPath
+            ? `/api/player/${params.slug}/thumbnail/${photo.id}`
+            : null,
+        }))
+      : [],
   });
 }

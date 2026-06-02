@@ -12,6 +12,7 @@ model Album {
   name      String
   photos    Photo[]
   devices   Device[]
+  schedules Schedule[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
@@ -20,6 +21,8 @@ model Photo {
   id           String   @id @default(cuid())
   albumId      String
   filename     String
+  filePath     String?
+  thumbnailPath String?
   originalName String
   mimeType     String
   size         Int
@@ -40,8 +43,39 @@ model Device {
   showClock      Boolean  @default(true)
   showCalendar   Boolean  @default(false)
   widgetPosition String   @default("top-right")
+  imageFit       String   @default("blur-background")
+  scheduleEnabled Boolean @default(false)
   lastSeenAt     DateTime?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
   album          Album?   @relation(fields: [albumId], references: [id], onDelete: SetNull)
+  schedules      Schedule[]
+  pairingSessions PairingSession[]
+}
+
+model Schedule {
+  id         String   @id @default(cuid())
+  deviceId   String
+  name       String
+  startTime  String
+  endTime    String
+  albumId    String?
+  action     String
+  enabled    Boolean  @default(true)
+  daysOfWeek String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  device     Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  album      Album?   @relation(fields: [albumId], references: [id], onDelete: SetNull)
+}
+
+model PairingSession {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  status    String   @default("PENDING")
+  deviceId  String?
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  device    Device?  @relation(fields: [deviceId], references: [id], onDelete: SetNull)
 }

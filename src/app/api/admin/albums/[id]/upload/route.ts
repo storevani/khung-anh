@@ -2,11 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { isAuthenticated } from "@/lib/auth";
 import { isAllowedImageType, getMaxUploadBytes, isBlockedFileType } from "@/lib/validate";
-import { getPhotosDir } from "@/lib/utils";
-import { writeFile, mkdir } from "fs/promises";
-import path from "path";
-
-const PHOTOS_DIR = getPhotosDir();
+import { storePhoto } from "@/lib/store-photo";
 
 export async function POST(
   req: NextRequest,
@@ -29,9 +25,6 @@ export async function POST(
   }
 
   const maxBytes = getMaxUploadBytes();
-  const albumDir = path.join(PHOTOS_DIR, params.id);
-  await mkdir(albumDir, { recursive: true });
-
   const existingCount = await prisma.photo.count({
     where: { albumId: params.id },
   });
@@ -61,40 +54,23 @@ export async function POST(
       );
     }
 
-    const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
-    const filename = `${Date.now()}-${sortOrder}.${ext}`;
-    const filePath = path.join(albumDir, filename);
-
-    const buffer = Buffer.from(await file.arrayBuffer());
-    await writeFile(filePath, buffer);
-
-    let width: number | null = null;
-    let height: number | null = null;
-
     try {
-      const sharp = (await import("sharp")).default;
-      const metadata = await sharp(buffer).metadata();
-      width = metadata.width || null;
-      height = metadata.height || null;
+      const photo = await storePhoto({
+        albumId: params.id,
+        originalName: file.name,
+        sourceMimeType: file.type || "image/jpeg",
+        buffer: Buffer.from(await file.arrayBuffer()),
+        sortOrder,
+      });
+      uploaded.push(photo);
+      sortOrder++;
     } catch {
-      // ignore metadata errors
+      return NextResponse.json(
+        { error: `Invalid or unsupported image: ${file.name}` },
+        { status: 400 }
+      );
     }
 
-    const photo = await prisma.photo.create({
-      data: {
-        albumId: params.id,
-        filename,
-        originalName: file.name,
-        mimeType: file.type || "image/jpeg",
-        size: file.size,
-        width,
-        height,
-        sortOrder,
-      },
-    });
-
-    uploaded.push(photo);
-    sortOrder++;
   }
 
   return NextResponse.json({ uploaded }, { status: 201 });

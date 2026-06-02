@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { readFile } from "fs/promises";
-import path from "path";
 import { isAuthenticated } from "@/lib/auth";
-import { getPhotosDir } from "@/lib/utils";
+import { resolveOriginalPath } from "@/lib/photos";
 
 export async function GET(
   req: NextRequest,
@@ -24,8 +23,7 @@ export async function GET(
     return NextResponse.json({ error: "Photo not found" }, { status: 404 });
   }
 
-  const PHOTOS_DIR = getPhotosDir();
-  const filePath = path.join(PHOTOS_DIR, photo.albumId, photo.filename);
+  const filePath = resolveOriginalPath(photo);
 
   try {
     const data = await readFile(filePath);

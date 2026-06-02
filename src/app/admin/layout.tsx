@@ -8,6 +8,7 @@ const navItems = [
   { href: "/admin/dashboard", label: "📊 Dashboard", icon: "📊" },
   { href: "/admin/albums", label: "📁 Albums", icon: "📁" },
   { href: "/admin/devices", label: "📱 Thiết bị", icon: "📱" },
+  { href: "/admin/pairing", label: "🔗 Pairing", icon: "🔗" },
 ];
 
 export default function AdminLayout({
