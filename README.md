@@ -1,41 +1,51 @@
-# 🖼️ Digital Photo Frame
+# Digital Photo Frame
 
-Ứng dụng web trình chiếu ảnh album local, chạy được bằng Docker.
+Ứng dụng web trình chiếu ảnh album local cho Android box hoặc Windows tablet, có giao diện admin để quản lý album, thiết bị, lịch chiếu và pairing.
 
-## Mục tiêu
+## Stack hiện tại
 
-- Mở trang web `/play/[deviceSlug]` trên Android box hoặc máy tính bảng Windows 10 để trình chiếu ảnh fullscreen.
-- Giao diện quản trị từ xa qua web để upload ảnh, tạo album, gán album cho thiết bị.
-
-## Stack
-
-- Next.js App Router
+- Next.js App Router 14.x
+- React 18
 - TypeScript
 - Tailwind CSS
-- Prisma ORM + SQLite
-- Docker
+- Prisma ORM
+- SQLite
+- Sharp
+- Docker / Docker Compose
+- Package manager: npm
 
-## Cấu trúc thư mục
+## Cấu trúc dữ liệu
 
+Khi chạy bằng Docker, dữ liệu thật nằm ở thư mục host `./data` và được mount vào container tại `/app/data`.
+
+```text
+data/
+  app.db                         # SQLite database
+  photos/
+    {albumId}/
+      original/                  # Ảnh đã được Sharp rotate theo EXIF
+      thumbs/                    # Thumbnail WebP tối đa 400px
+      {old-files}                # Fallback cho ảnh cũ trước Phase 2
+backups/                         # File backup .tar.gz
 ```
-/app/data/app.db          # Database SQLite
-/app/data/photos/                       # Ảnh upload
-/app/data/photos/{albumId}/original/    # Ảnh gốc đã chuẩn hóa EXIF
-/app/data/photos/{albumId}/thumbs/      # Thumbnail WebP tối đa 400px
-```
 
-Ảnh đã upload từ phiên bản cũ trong `/app/data/photos/{albumId}/` vẫn tiếp tục
-được hỗ trợ.
+Schema Prisma nằm tại `prisma/schema.prisma`, gồm các model chính:
 
-## Hướng dẫn chạy
+- `Album`
+- `Photo`
+- `Device`
+- `Schedule`
+- `PairingSession`
 
-### 1. Cấu hình .env
+## Cấu hình môi trường
+
+Tạo file `.env`:
 
 ```bash
 cp .env.example .env
 ```
 
-Chỉnh sửa `.env`:
+Ví dụ cấu hình:
 
 ```env
 ADMIN_USER=admin
@@ -45,179 +55,305 @@ MAX_UPLOAD_MB=20
 TZ=Asia/Ho_Chi_Minh
 ```
 
-### 2. Chạy Docker
+Biến môi trường:
+
+| Biến | Mô tả | Mặc định |
+| --- | --- | --- |
+| `ADMIN_USER` | Tài khoản admin | `admin` |
+| `ADMIN_PASSWORD` | Mật khẩu admin | `changeme123` |
+| `DATABASE_URL` | SQLite database URL | `file:/app/data/app.db` |
+| `MAX_UPLOAD_MB` | Giới hạn upload/import ảnh theo MB | `20` |
+| `TZ` | Múi giờ dùng cho lịch chiếu | `Asia/Ho_Chi_Minh` |
+
+Đổi `ADMIN_PASSWORD` trước khi chạy production.
+
+## Chạy bằng Docker Compose
 
 ```bash
 docker compose up -d --build
 ```
 
-Hoặc chạy dev (không cần Docker):
+Container sẽ:
+
+- Build Next.js production.
+- Chạy `npx prisma db push --skip-generate` khi start để đồng bộ SQLite schema.
+- Lưu DB và ảnh vào host `./data`.
+- Expose app tại `http://localhost:3000`.
+
+Kiểm tra log:
 
 ```bash
-cp .env.example .env
+docker compose logs -f app
+```
+
+Dừng app:
+
+```bash
+docker compose down
+```
+
+## Chạy dev local
+
+```bash
 npm install
 npx prisma generate
 npx prisma db push
 npm run dev
 ```
 
-### 3. Truy cập Admin
+Mở admin tại:
 
-Mở trình duyệt: `http://localhost:3000/admin/login`
-
-Đăng nhập bằng tài khoản đã cấu hình trong `.env`.
-
-### 4. Tạo Album
-
-- Vào mục **📁 Albums**
-- Nhấn **+ Tạo album**, đặt tên
-- Chọn album vừa tạo
-- Nhấn **📤 Upload ảnh** để upload ảnh (jpg, jpeg, png, webp)
-
-### 5. Upload Ảnh
-
-- Trong trang chi tiết album, nhấn nút **📤 Upload ảnh**
-- Chọn nhiều ảnh cùng lúc
-- Chỉ chấp nhận file jpg, jpeg, png, webp
-- Giới hạn dung lượng theo MAX_UPLOAD_MB
-
-### 6. Tạo Thiết bị
-
-- Vào mục **📱 Thiết bị**
-- Nhấn **+ Thêm thiết bị**
-- Điền thông tin:
-  - Tên thiết bị
-  - Chọn album
-  - Thời gian chuyển ảnh (5/10/15/30/60 giây)
-  - Chế độ: Sequential (liên tục) hoặc Random (ngẫu nhiên)
-  - Cách hiển thị ảnh: contain, cover hoặc blur-background
-  - Bật/tắt đồng hồ và lịch
-  - Vị trí widget
-
-### 7. Mở link Player trên thiết bị
-
-- Trong Dashboard hoặc Devices, nhấn nút 📋 để copy URL player
-- URL dạng: `http://<server-ip>:3000/play/<deviceSlug>`
-- Mở URL trên Android box hoặc Windows tablet
-- Trang sẽ tự động trình chiếu ảnh fullscreen
-
-## Tính năng
-
-### Admin
-
-- Dashboard hiển thị trạng thái online/offline thiết bị
-- Dashboard tự refresh mỗi 15 giây, hiển thị Online trong 45 giây gần nhất,
-  Offline hoặc Never seen
-- Quản lý album CRUD, upload ảnh, xóa ảnh
-- Quản lý thiết bị, cấu hình trình chiếu
-
-### Player
-
-- Trình chiếu fullscreen, nền đen
-- Hiệu ứng fade mượt khi chuyển ảnh
-- Tự động reload cấu hình mỗi 30 giây
-- Gửi heartbeat mỗi 15 giây
-- Hiển thị đồng hồ HH:mm, thứ, ngày/tháng/năm tiếng Việt
-- Lịch mini tùy chọn
-- Widget vị trí tùy chỉnh (4 góc)
-- Nút bật/tắt toàn màn hình; con trỏ và nút tự ẩn sau 3 giây không thao tác
-
-### Giữ màn hình luôn sáng trên Android/Windows
-
-Trang `/play/[deviceSlug]` dùng Screen Wake Lock API của trình duyệt. Khi hoạt động thành công,
-player sẽ hiện nhãn `Man hinh luon sang` ở góc trái dưới; nhãn này tự ẩn cùng con trỏ sau
-3 giây không thao tác. Wake Lock sẽ tự xin lại khi tab/app quay về foreground.
-
-Lưu ý vận hành:
-
-- Mở player bằng Chrome/Edge hiện đại. Wake Lock thường cần HTTPS hoặc `localhost`.
-- Trên Android box, tắt chế độ tiết kiệm pin cho trình duyệt/kiosk app và đặt Sleep/Screen timeout thành `Never` nếu firmware cho phép.
-- Trên Windows tablet, vào Settings > System > Power & battery > Screen and sleep, đặt `When plugged in` thành `Never`.
-- Nếu trình duyệt báo `Trinh duyet chua ho tro giu sang` hoặc `Khong bat duoc giu sang`, cấu hình OS/kiosk là lớp dự phòng bắt buộc.
-
-## Phase 2 - Cụm 1
-
-- Ảnh upload mới được tự động xoay đúng chiều theo EXIF bằng Sharp.
-- Ảnh gốc đã chuẩn hóa và thumbnail WebP được lưu riêng.
-- Admin ưu tiên tải thumbnail; ảnh cũ chưa có thumbnail tự fallback về ảnh gốc.
-- Player hỗ trợ `contain`, `cover` và `blur-background`.
-
-Sau khi cập nhật schema, chạy:
-
-```bash
-npx prisma generate
-npx prisma db push
+```text
+http://localhost:3000/admin/login
 ```
 
-Để tạo thumbnail còn thiếu cho ảnh cũ sau khi cập nhật database:
+## Script npm
+
+```bash
+npm run dev
+npm run build
+npm run start
+npm run db:generate
+npm run db:push
+npm run photos:generate-thumbnails
+npm run backup
+```
+
+Ghi chú: `npm run backup` cần môi trường có `bash`, ví dụ Linux/macOS/Git Bash trên Windows.
+
+## Luồng sử dụng cơ bản
+
+1. Vào `/admin/login` và đăng nhập bằng tài khoản trong `.env`.
+2. Vào **Albums**, tạo album mới.
+3. Upload ảnh hoặc import ảnh từ URL.
+4. Vào **Devices**, tạo thiết bị thủ công hoặc dùng pairing.
+5. Copy URL player dạng `/play/[deviceSlug]`.
+6. Mở URL đó trên Android box hoặc Windows tablet.
+
+## Admin
+
+Admin hiện có các trang:
+
+- `/admin/dashboard`: trạng thái online/offline thiết bị, copy URL player, preview.
+- `/admin/albums`: tạo/xóa album, upload ảnh, xóa ảnh, import ảnh từ URL.
+- `/admin/devices`: tạo/sửa/xóa thiết bị, cấu hình slideshow, image fit, clock/calendar, lịch chiếu.
+- `/admin/pairing`: nhập mã pairing để ghép thiết bị mới.
+- `/admin/login`: đăng nhập.
+
+Các API dưới `/api/admin/*` đều kiểm tra phiên đăng nhập admin phía server.
+
+## Player
+
+Player nằm tại:
+
+```text
+/play/[deviceSlug]
+```
+
+Tính năng hiện có:
+
+- Tự tải config từ `/api/player/[slug]/config`.
+- Reload config mỗi 30 giây.
+- Gửi heartbeat mỗi 15 giây tới `/api/player/[slug]/heartbeat`.
+- Slideshow sequential hoặc random.
+- Fade transition và Ken Burns nhẹ.
+- Hiển thị ảnh theo `imageFit`:
+  - `contain`: ảnh đầy đủ, nền đen.
+  - `cover`: ảnh phủ kín màn hình.
+  - `blur-background`: nền là ảnh phóng to làm mờ, ảnh chính `contain`.
+- Clock và mini calendar tùy chọn.
+- Widget đặt ở 4 góc.
+- Nút fullscreen.
+- Auto-hide cursor và nút điều khiển sau 3 giây không thao tác.
+- Screen Wake Lock để hạn chế Android/Windows tự sleep khi đang trình chiếu.
+- Hỗ trợ trạng thái `sleep` từ lịch chiếu: nền đen, không slideshow, vẫn heartbeat và vẫn hiện đồng hồ nếu bật.
+
+## Giữ màn hình luôn sáng
+
+Player dùng Screen Wake Lock API của trình duyệt. Khi hoạt động thành công, player hiện nhãn:
+
+```text
+Man hinh luon sang
+```
+
+Nếu trình duyệt không hỗ trợ hoặc bị chặn, player sẽ báo:
+
+```text
+Trinh duyet chua ho tro giu sang
+Khong bat duoc giu sang
+```
+
+Lưu ý triển khai:
+
+- Nên dùng Chrome hoặc Edge mới.
+- Wake Lock thường cần HTTPS hoặc `localhost`.
+- Trên Android box, tắt battery saver cho browser/kiosk app và đặt Sleep/Screen timeout thành `Never` nếu firmware hỗ trợ.
+- Trên Windows tablet, vào Settings > System > Power & battery > Screen and sleep, đặt `When plugged in` thành `Never`.
+- Cấu hình OS không sleep vẫn nên bật như lớp dự phòng cho kiosk 24/7.
+
+## Ảnh, thumbnail và EXIF
+
+Upload ảnh hỗ trợ:
+
+- JPEG
+- PNG
+- WebP
+
+Ảnh upload mới được xử lý bằng Sharp:
+
+- `rotate()` để chuẩn hóa EXIF orientation.
+- Lưu ảnh đã chuẩn hóa vào `data/photos/{albumId}/original/`.
+- Tạo thumbnail WebP tối đa 400px vào `data/photos/{albumId}/thumbs/`.
+- Lưu metadata vào DB: `filePath`, `thumbnailPath`, `width`, `height`, `size`, `mimeType`.
+
+Admin ưu tiên dùng thumbnail. Nếu ảnh cũ chưa có `thumbnailPath`, hệ thống fallback về ảnh gốc và không crash.
+
+Tạo thumbnail cho ảnh cũ:
 
 ```bash
 npm run photos:generate-thumbnails
 ```
 
-## Phase 2 - Cụm 2
+## Import ảnh từ URL
 
-### Dashboard online/offline
+Trong trang chi tiết album, dùng mục **Import từ URL**.
 
-- Player gửi heartbeat mỗi 15 giây.
-- Dashboard tự refresh mỗi 15 giây.
-- Thiết bị được tính Online nếu heartbeat gần nhất trong 45 giây, Offline nếu
-  quá 45 giây và Never seen nếu chưa từng kết nối.
-- Dashboard có nút copy URL player và Preview.
+Quy tắc:
 
-### Lịch chiếu theo giờ
+- Tối đa 20 URL mỗi lần.
+- Chỉ nhận `http` và `https`.
+- Timeout 10 giây.
+- Giới hạn dung lượng theo `MAX_UPLOAD_MB`.
+- Chỉ nhận content type `image/jpeg`, `image/png`, `image/webp`.
+- Không nhận SVG, HTML hoặc script.
+- Ảnh tải về vẫn đi qua pipeline Sharp giống upload thường.
 
-1. Vào mục **Thiết bị**, nhấn sửa thiết bị.
-2. Bật **Lịch chiếu theo giờ** rồi lưu thiết bị.
-3. Trong section **Lịch chiếu**, thêm một hoặc nhiều khung giờ.
-4. Chọn ngày trong tuần, giờ bắt đầu, giờ kết thúc và action:
-   - **Chiếu album**: bắt buộc chọn album.
-   - **Màn hình nghỉ**: player chuyển sang nền đen, vẫn giữ đồng hồ nếu đã bật.
+Bảo vệ SSRF:
 
-Khung giờ qua ngày như `22:00 - 07:00` được hỗ trợ. Các khung giờ đang bật
-không được overlap trên cùng một ngày. Khi không có lịch nào match, player dùng
-album mặc định của thiết bị. Múi giờ lấy từ biến `TZ`, mặc định
-`Asia/Ho_Chi_Minh`.
+- Resolve DNS trước khi tải.
+- Chặn localhost, loopback, private IP, link-local IPv4/IPv6.
+- Không follow redirect tới địa chỉ private/local.
+- Kiểm tra lại URL đích ở từng redirect.
 
-## Phase 2 - Cụm 3
+## Dashboard online/offline
 
-### Pairing thiết bị
+Player heartbeat cập nhật `Device.lastSeenAt`.
 
-Flow tạo thiết bị thủ công trong mục **Thiết bị** vẫn hoạt động như cũ. Để ghép
-nhanh Android box hoặc Windows tablet:
+Dashboard tính trạng thái:
 
-1. Mở `http://<server-ip>:3000/pair` trên thiết bị cần ghép.
-2. Thiết bị hiển thị mã pairing 6 ký tự, có hiệu lực trong 10 phút.
-3. Trên máy quản trị, vào **Pairing**, nhập mã và cấu hình thiết bị.
-4. Nhấn **Ghép thiết bị**.
-5. Thiết bị tự chuyển sang `/play/<deviceSlug>` và xuất hiện trên Dashboard.
+- `Online`: `lastSeenAt` trong 45 giây gần nhất.
+- `Offline`: quá 45 giây.
+- `Never seen`: chưa từng có heartbeat.
 
-Mã pairing đã hết hạn hoặc đã dùng không thể sử dụng lại. Trang `/pair` kiểm
-tra trạng thái mỗi 3 giây và cho phép tạo mã mới khi mã cũ hết hạn.
+Dashboard tự refresh mỗi 15 giây và hiển thị:
 
-## Phase 2 - Cụm 4
+- Tên thiết bị.
+- Slug.
+- Album đang chiếu.
+- Last seen dạng dễ đọc.
+- Badge trạng thái.
+- Nút copy URL player.
+- Nút Preview.
 
-### Import ảnh từ URL
+## Lịch chiếu theo giờ
 
-Trong chi tiết album, nhấn **Import từ URL**, nhập mỗi URL trên một dòng rồi
-nhấn **Bắt đầu import**. Mỗi lần import tối đa 20 URL. Kết quả hiển thị số ảnh
-thành công và lý do lỗi cho từng URL thất bại.
+Mỗi device có thể bật `scheduleEnabled` và nhiều schedule.
 
-Backend chỉ chấp nhận `http` hoặc `https`, giới hạn dung lượng theo
-`MAX_UPLOAD_MB`, timeout sau 10 giây và chỉ nhận JPEG, PNG hoặc WebP. URL được
-resolve DNS và chặn địa chỉ localhost, loopback, private, link-local ở từng
-redirect trước khi tải. Ảnh hợp lệ tiếp tục đi qua pipeline Sharp: xoay EXIF,
-lưu original và tạo thumbnail WebP.
+Schedule gồm:
 
-### Backup và restore
+- Tên lịch.
+- Ngày trong tuần.
+- `startTime` / `endTime` dạng `HH:mm`.
+- Action:
+  - `PLAY_ALBUM`: chiếu album được chọn.
+  - `SLEEP`: màn hình nghỉ.
+- `albumId` nullable, bắt buộc khi action là `PLAY_ALBUM`.
+- `enabled`.
 
-Ứng dụng Docker lưu dữ liệu thật tại thư mục host `./data`. Tạo backup bằng:
+Hệ thống hỗ trợ khung giờ qua ngày, ví dụ:
+
+```text
+22:00 - 07:00
+```
+
+Khi không có schedule nào match, player dùng album mặc định của device.
+
+## Pairing thiết bị
+
+Flow cũ tạo device thủ công vẫn dùng được. Pairing giúp ghép nhanh thiết bị mới:
+
+1. Mở `/pair` trên Android box hoặc Windows tablet.
+2. Trang hiển thị mã 6 ký tự, hết hạn sau 10 phút.
+3. Admin vào `/admin/pairing`, nhập mã và cấu hình thiết bị.
+4. Sau khi claim thành công, thiết bị tự chuyển sang `/play/[deviceSlug]`.
+
+Bảo mật pairing:
+
+- Code hết hạn không dùng lại được.
+- Code đã claim không dùng lại được.
+- API claim yêu cầu admin đã đăng nhập.
+
+## API routes chính
+
+Auth:
+
+- `POST /api/auth/login`
+- `POST /api/auth/logout`
+- `GET /api/admin/me`
+
+Admin albums/photos:
+
+- `GET /api/admin/albums`
+- `POST /api/admin/albums`
+- `DELETE /api/admin/albums/[id]`
+- `POST /api/admin/albums/[id]/upload`
+- `POST /api/admin/albums/[id]/import-url`
+- `GET /api/admin/albums/[id]/photo/[filename]`
+- `DELETE /api/admin/photos/[id]`
+- `GET /api/admin/photos/[id]/thumbnail`
+
+Admin devices/schedules:
+
+- `GET /api/admin/devices`
+- `POST /api/admin/devices`
+- `PUT /api/admin/devices/[id]`
+- `DELETE /api/admin/devices/[id]`
+- `GET /api/admin/devices/[id]/schedules`
+- `POST /api/admin/devices/[id]/schedules`
+- `PUT /api/admin/schedules/[id]`
+- `DELETE /api/admin/schedules/[id]`
+
+Pairing:
+
+- `POST /api/pairing/create`
+- `GET /api/pairing/status?id=...`
+- `POST /api/admin/pairing/claim`
+- `GET /api/admin/pairing/pending`
+
+Player:
+
+- `GET /api/player/[slug]/config`
+- `POST /api/player/[slug]/heartbeat`
+- `GET /api/player/[slug]/photo/[filename]`
+- `GET /api/player/[slug]/thumbnail/[id]`
+
+## Backup và restore
+
+Tạo backup:
 
 ```bash
 npm run backup
 ```
 
-File `.tar.gz` được lưu trong `./backups` với timestamp. Restore thủ công:
+Script tạo file:
+
+```text
+backups/digital-photo-frame-backup-YYYYMMDD-HHMMSS.tar.gz
+```
+
+File backup chứa thư mục `./data`, gồm database SQLite và ảnh.
+
+Restore thủ công:
 
 ```bash
 docker compose down
@@ -225,12 +361,17 @@ tar -xzf backups/digital-photo-frame-backup-YYYYMMDD-HHMMSS.tar.gz
 docker compose up -d
 ```
 
-## Biến môi trường
+## Kiểm tra build
 
-| Biến | Mô tả | Mặc định |
-|------|-------|----------|
-| ADMIN_USER | Tài khoản admin | admin |
-| ADMIN_PASSWORD | Mật khẩu admin | changeme123 |
-| DATABASE_URL | URL database SQLite | file:/app/data/app.db |
-| MAX_UPLOAD_MB | Giới hạn upload (MB) | 20 |
-| TZ | Múi giờ | Asia/Ho_Chi_Minh |
+```bash
+npx prisma generate
+npm run build
+docker compose config
+```
+
+Nếu chạy production bằng Docker:
+
+```bash
+docker compose up -d --build
+docker compose logs -f app
+```
