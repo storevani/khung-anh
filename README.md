@@ -198,10 +198,12 @@ Upload ảnh hỗ trợ:
 - JPEG
 - PNG
 - WebP
+- HEIC/HEIF từ iPhone
 
 Ảnh upload mới được xử lý bằng Sharp:
 
 - `rotate()` để chuẩn hóa EXIF orientation.
+- HEIC/HEIF được convert sang JPEG trước khi lưu ảnh chính; player không chiếu trực tiếp file HEIC.
 - Lưu ảnh đã chuẩn hóa vào `data/photos/{albumId}/original/`.
 - Tạo thumbnail WebP tối đa 400px vào `data/photos/{albumId}/thumbs/`.
 - Lưu metadata vào DB: `filePath`, `thumbnailPath`, `width`, `height`, `size`, `mimeType`.
@@ -224,9 +226,10 @@ Quy tắc:
 - Chỉ nhận `http` và `https`.
 - Timeout 10 giây.
 - Giới hạn dung lượng theo `MAX_UPLOAD_MB`.
-- Chỉ nhận content type `image/jpeg`, `image/png`, `image/webp`.
+- Chỉ nhận content type `image/jpeg`, `image/png`, `image/webp`, `image/heic`, `image/heif`.
+- `application/octet-stream` chỉ được chấp nhận cho URL có đuôi `.heic` hoặc `.heif` và chỉ lưu nếu convert thành công.
 - Không nhận SVG, HTML hoặc script.
-- Ảnh tải về vẫn đi qua pipeline Sharp giống upload thường.
+- Ảnh tải về vẫn đi qua pipeline Sharp giống upload thường; HEIC/HEIF được convert sang JPEG rồi tạo thumbnail WebP.
 
 Bảo vệ SSRF:
 

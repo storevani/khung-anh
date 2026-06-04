@@ -3,9 +3,17 @@ import http from "http";
 import https from "https";
 import net from "net";
 import type { IncomingMessage } from "http";
-import { getMaxUploadBytes } from "@/lib/validate";
+import { getMaxUploadBytes, isHeicExtension } from "@/lib/validate";
 
-const ALLOWED_CONTENT_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const ALLOWED_CONTENT_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/heic",
+  "image/heif",
+  "image/heic-sequence",
+  "image/heif-sequence",
+];
 const MAX_REDIRECTS = 5;
 
 function ipv4ToNumber(address: string): number {
@@ -132,9 +140,10 @@ export async function fetchPublicImage(value: string): Promise<{ buffer: Buffer;
     }
 
     const contentType = response.headers["content-type"]?.split(";")[0].trim().toLowerCase() || "";
-    if (!ALLOWED_CONTENT_TYPES.includes(contentType)) {
+    const isOctetStreamHeic = contentType === "application/octet-stream" && isHeicExtension(target.url.pathname);
+    if (!ALLOWED_CONTENT_TYPES.includes(contentType) && !isOctetStreamHeic) {
       response.destroy();
-      throw new Error("Content-Type không phải JPEG, PNG hoặc WebP");
+      throw new Error("Content-Type không phải JPEG, PNG, WebP hoặc HEIC/HEIF");
     }
     const contentLength = Number(response.headers["content-length"] || 0);
     const maxBytes = getMaxUploadBytes();

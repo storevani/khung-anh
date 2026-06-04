@@ -1,4 +1,5 @@
 import path from "path";
+import { randomUUID } from "crypto";
 import { mkdir, unlink, writeFile } from "fs/promises";
 import { prisma } from "@/lib/db";
 import {
@@ -6,6 +7,7 @@ import {
   getThumbnailRelativePath,
   resolveRelativePhotoPath,
 } from "@/lib/photos";
+import { isHeicExtension } from "@/lib/validate";
 
 const MIME_TYPES: Record<string, string> = {
   jpeg: "image/jpeg",
@@ -19,24 +21,67 @@ const EXTENSIONS: Record<string, string> = {
   webp: "webp",
 };
 const ALLOWED_FORMATS = ["jpeg", "png", "webp"];
+const HEIC_MIME_TYPES = [
+  "image/heic",
+  "image/heif",
+  "image/heic-sequence",
+  "image/heif-sequence",
+];
 
-export async function storePhoto({
-  albumId,
-  originalName,
-  sourceMimeType,
-  buffer,
-  sortOrder,
-}: {
+type ProcessImageInput = {
   albumId: string;
   originalName: string;
-  sourceMimeType: string;
+  mimeType: string;
   buffer: Buffer;
   sortOrder: number;
-}) {
+  sourceProvider?: string;
+  sourceId?: string;
+};
+
+type HeicConvert = (input: {
+  buffer: Buffer;
+  format: "JPEG";
+  quality: number;
+}) => Promise<Buffer | ArrayBuffer | Uint8Array>;
+
+function isHeicInput(originalName: string, mimeType: string): boolean {
+  const normalizedMimeType = mimeType.toLowerCase();
+  return HEIC_MIME_TYPES.includes(normalizedMimeType) ||
+    (normalizedMimeType === "application/octet-stream" && isHeicExtension(originalName)) ||
+    isHeicExtension(originalName);
+}
+
+async function convertHeicToJpeg(buffer: Buffer): Promise<Buffer> {
   const sharp = (await import("sharp")).default;
+  try {
+    return await sharp(buffer).rotate().jpeg({ quality: 92 }).toBuffer();
+  } catch {
+    const mod = await import("heic-convert");
+    const convert = (mod.default || mod) as HeicConvert;
+    const output = await convert({
+      buffer,
+      format: "JPEG",
+      quality: 0.92,
+    });
+    return Buffer.isBuffer(output) ? output : Buffer.from(new Uint8Array(output));
+  }
+}
+
+export async function processImageBufferToAlbum({
+  albumId,
+  originalName,
+  mimeType,
+  buffer,
+  sortOrder,
+}: ProcessImageInput) {
+  const sharp = (await import("sharp")).default;
+  const inputBuffer = isHeicInput(originalName, mimeType)
+    ? await convertHeicToJpeg(buffer)
+    : buffer;
+
   let normalized;
   try {
-    normalized = await sharp(buffer).rotate().toBuffer({ resolveWithObject: true });
+    normalized = await sharp(inputBuffer).rotate().toBuffer({ resolveWithObject: true });
   } catch {
     throw new Error("Invalid or unsupported image");
   }
@@ -47,7 +92,7 @@ export async function storePhoto({
     throw new Error("Invalid or unsupported image format");
   }
   const ext = EXTENSIONS[format] || "jpg";
-  const filename = `${Date.now()}-${sortOrder}.${ext}`;
+  const filename = `${Date.now()}-${sortOrder}-${randomUUID().slice(0, 8)}.${ext}`;
   const filePath = getOriginalRelativePath(albumId, filename);
   const thumbnailPath = getThumbnailRelativePath(albumId, filename);
   const originalOutputPath = resolveRelativePhotoPath(filePath);
@@ -69,7 +114,7 @@ export async function storePhoto({
         filePath,
         thumbnailPath,
         originalName,
-        mimeType: MIME_TYPES[format] || sourceMimeType,
+        mimeType: MIME_TYPES[format] || mimeType,
         size: normalizedBuffer.length,
         width: normalized.info.width,
         height: normalized.info.height,
@@ -83,4 +128,14 @@ export async function storePhoto({
     ]);
     throw error;
   }
+}
+
+export async function storePhoto({
+  sourceMimeType,
+  ...input
+}: Omit<ProcessImageInput, "mimeType"> & { sourceMimeType: string }) {
+  return processImageBufferToAlbum({
+    ...input,
+    mimeType: sourceMimeType,
+  });
 }

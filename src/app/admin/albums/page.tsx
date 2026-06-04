@@ -264,7 +264,7 @@ export default function AlbumsPage() {
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept=".jpg,.jpeg,.png,.webp"
+                  accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"
                   multiple
                   className="hidden"
                   onChange={(e) => {
@@ -288,6 +288,7 @@ export default function AlbumsPage() {
                 </button>
               </div>
             </div>
+            <p className="mb-4 text-sm text-gray-500">Ho tro upload JPG, PNG, WebP, HEIC/HEIF.</p>
 
             {showImportUrl && (
               <div className="bg-white rounded-lg shadow p-4 mb-4 space-y-3">
@@ -295,7 +296,7 @@ export default function AlbumsPage() {
                   value={importUrls}
                   onChange={(e) => setImportUrls(e.target.value)}
                   rows={6}
-                  placeholder={"https://example.com/photo-1.jpg\nhttps://example.com/photo-2.webp"}
+                  placeholder={"https://example.com/photo-1.jpg\nhttps://example.com/photo-2.webp\nhttps://example.com/photo-3.heic"}
                   className="w-full px-3 py-2 border rounded-md font-mono text-sm"
                 />
                 <div className="flex items-center gap-3">
@@ -307,6 +308,7 @@ export default function AlbumsPage() {
                     {importing ? "Đang import..." : "Bắt đầu import"}
                   </button>
                   <span className="text-sm text-gray-500">Mỗi dòng một URL, tối đa 20 URL.</span>
+                  <span className="text-sm text-gray-500">Ho tro JPG, PNG, WebP, HEIC/HEIF.</span>
                 </div>
                 {importResult && (
                   <div className="text-sm">

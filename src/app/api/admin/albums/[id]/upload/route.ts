@@ -49,7 +49,7 @@ export async function POST(
 
     if (!isAllowedImageType(file.name, file.type)) {
       return NextResponse.json(
-        { error: `Invalid file type: ${file.name}. Only jpg, jpeg, png, webp allowed.` },
+        { error: `Invalid file type: ${file.name}. Only jpg, jpeg, png, webp, heic, heif allowed.` },
         { status: 400 }
       );
     }
