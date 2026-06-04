@@ -122,6 +122,19 @@ Mở trình duyệt: `http://localhost:3000/admin/login`
 - Widget vị trí tùy chỉnh (4 góc)
 - Nút bật/tắt toàn màn hình; con trỏ và nút tự ẩn sau 3 giây không thao tác
 
+### Giữ màn hình luôn sáng trên Android/Windows
+
+Trang `/play/[deviceSlug]` dùng Screen Wake Lock API của trình duyệt. Khi hoạt động thành công,
+player sẽ hiện nhãn `Man hinh luon sang` ở góc trái dưới; nhãn này tự ẩn cùng con trỏ sau
+3 giây không thao tác. Wake Lock sẽ tự xin lại khi tab/app quay về foreground.
+
+Lưu ý vận hành:
+
+- Mở player bằng Chrome/Edge hiện đại. Wake Lock thường cần HTTPS hoặc `localhost`.
+- Trên Android box, tắt chế độ tiết kiệm pin cho trình duyệt/kiosk app và đặt Sleep/Screen timeout thành `Never` nếu firmware cho phép.
+- Trên Windows tablet, vào Settings > System > Power & battery > Screen and sleep, đặt `When plugged in` thành `Never`.
+- Nếu trình duyệt báo `Trinh duyet chua ho tro giu sang` hoặc `Khong bat duoc giu sang`, cấu hình OS/kiosk là lớp dự phòng bắt buộc.
+
 ## Phase 2 - Cụm 1
 
 - Ảnh upload mới được tự động xoay đúng chiều theo EXIF bằng Sharp.

@@ -3,6 +3,17 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useParams } from "next/navigation";
 
+type WakeLockState = "pending" | "active" | "unsupported" | "blocked" | "released";
+
+type AppWakeLockSentinel = EventTarget & {
+  released: boolean;
+  release: () => Promise<void>;
+};
+
+type AppWakeLock = {
+  request: (type: "screen") => Promise<AppWakeLockSentinel>;
+};
+
 interface Photo {
   id: string;
   filename: string;
@@ -96,9 +107,11 @@ export default function PlayerPage() {
   const [error, setError] = useState("");
   const [cursorVisible, setCursorVisible] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [wakeLockState, setWakeLockState] = useState<WakeLockState>("pending");
   const playerRef = useRef<HTMLDivElement | null>(null);
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
   const cursorTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const wakeLockRef = useRef<AppWakeLockSentinel | null>(null);
   const shuffledRef = useRef<number[]>([]);
 
   const fetchConfig = useCallback(async () => {
@@ -168,6 +181,58 @@ export default function PlayerPage() {
     };
   }, [showCursorTemporarily]);
 
+  const requestWakeLock = useCallback(async () => {
+    const wakeLock = (navigator as Navigator & { wakeLock?: AppWakeLock }).wakeLock;
+    if (!wakeLock) {
+      setWakeLockState("unsupported");
+      return;
+    }
+
+    if (document.visibilityState !== "visible") return;
+
+    try {
+      if (wakeLockRef.current && !wakeLockRef.current.released) {
+        setWakeLockState("active");
+        return;
+      }
+
+      setWakeLockState("pending");
+      const lock = await wakeLock.request("screen");
+      wakeLockRef.current = lock;
+      setWakeLockState("active");
+
+      lock.addEventListener("release", () => {
+        if (wakeLockRef.current === lock) {
+          wakeLockRef.current = null;
+          setWakeLockState("released");
+        }
+      });
+    } catch {
+      wakeLockRef.current = null;
+      setWakeLockState("blocked");
+    }
+  }, []);
+
+  useEffect(() => {
+    requestWakeLock();
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        requestWakeLock();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("focus", requestWakeLock);
+
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("focus", requestWakeLock);
+      void wakeLockRef.current?.release().catch(() => undefined);
+      wakeLockRef.current = null;
+    };
+  }, [requestWakeLock]);
+
   // Photo slideshow
   useEffect(() => {
     if (!data || !data.photos || data.photos.length === 0) return;
@@ -227,10 +292,26 @@ export default function PlayerPage() {
       } else {
         await playerRef.current?.requestFullscreen();
       }
+      await requestWakeLock();
     } catch {
       // Fullscreen may be blocked by browser or device policy.
     }
   };
+
+  const wakeLockLabel = (() => {
+    switch (wakeLockState) {
+      case "active":
+        return "Man hinh luon sang";
+      case "unsupported":
+        return "Trinh duyet chua ho tro giu sang";
+      case "blocked":
+        return "Khong bat duoc giu sang";
+      case "released":
+        return "Dang bat lai giu sang";
+      default:
+        return "Dang bat giu sang";
+    }
+  })();
 
   if (error) {
     return (
@@ -269,6 +350,13 @@ export default function PlayerPage() {
         >
           {isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"}
         </button>
+        <div
+          className={`absolute bottom-4 left-4 z-30 rounded-md bg-black/35 px-3 py-2 text-xs text-white/80 ring-1 ring-white/10 transition-opacity ${
+            cursorVisible ? "opacity-100" : "pointer-events-none opacity-0"
+          }`}
+        >
+          {wakeLockLabel}
+        </div>
         {data.device.showClock && (
           <div className={`absolute ${getPositionClass(data.device.widgetPosition)} text-white pointer-events-none`}>
             <div className="text-center">
@@ -352,6 +440,13 @@ export default function PlayerPage() {
       >
         {isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"}
       </button>
+      <div
+        className={`absolute bottom-4 left-4 z-30 rounded-md bg-black/35 px-3 py-2 text-xs text-white/80 ring-1 ring-white/10 backdrop-blur-sm transition-opacity ${
+          cursorVisible ? "opacity-100" : "pointer-events-none opacity-0"
+        }`}
+      >
+        {wakeLockLabel}
+      </div>
 
       {/* Widget: Clock & Calendar */}
       {data.device.showClock && (
