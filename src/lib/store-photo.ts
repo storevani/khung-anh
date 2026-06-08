@@ -56,8 +56,9 @@ async function convertHeicToJpeg(buffer: Buffer): Promise<Buffer> {
   try {
     return await sharp(buffer).rotate().jpeg({ quality: 92 }).toBuffer();
   } catch {
-    const mod = await import("heic-convert");
-    const convert = (mod.default || mod) as HeicConvert;
+    const requireRuntime = eval("require") as (name: string) => HeicConvert | { default: HeicConvert };
+    const mod = requireRuntime("heic-convert");
+    const convert = (typeof mod === "function" ? mod : mod.default) as HeicConvert;
     const output = await convert({
       buffer,
       format: "JPEG",
