@@ -33,6 +33,14 @@ export default function AlbumsPage() {
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<{ successCount: number; failed: Array<{ url: string; reason: string }> } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [qrModal, setQrModal] = useState<{
+    url: string;
+    albumName: string;
+    expiresAt: string;
+    maxUploads: number;
+    qrDataUrl: string;
+  } | null>(null);
+  const [creatingToken, setCreatingToken] = useState(false);
 
   useEffect(() => {
     fetchAlbums();
@@ -146,9 +154,38 @@ export default function AlbumsPage() {
     setImporting(false);
   };
 
+  const createUploadToken = async (albumId: string, albumName: string) => {
+    setCreatingToken(true);
+    try {
+      const res = await fetch(`/api/admin/albums/${albumId}/upload-token`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ttlHours: 4, maxUploads: 50 }),
+      });
+      if (!res.ok) { alert("Không thể tạo token"); return; }
+      const data = await res.json();
+      const uploadUrl = `${window.location.origin}/upload/${data.token}`;
+      // Generate QR code using qrcode library
+      const QRCode = (await import("qrcode")).default;
+      const qrDataUrl = await QRCode.toDataURL(uploadUrl, { width: 240, margin: 2, color: { dark: "#1e293b", light: "#ffffff" } });
+      setQrModal({
+        url: uploadUrl,
+        albumName,
+        expiresAt: data.expiresAt,
+        maxUploads: data.maxUploads,
+        qrDataUrl,
+      });
+    } catch (e) {
+      alert("Lỗi khi tạo QR: " + (e instanceof Error ? e.message : ""));
+    } finally {
+      setCreatingToken(false);
+    }
+  };
+
   if (loading) return <p className="text-gray-500">Đang tải...</p>;
 
   return (
+    <>
     <div className="flex gap-6">
       {/* Album list */}
       <div className="w-80 flex-shrink-0">
@@ -286,6 +323,13 @@ export default function AlbumsPage() {
                 >
                   Import từ URL
                 </button>
+                <button
+                  onClick={() => createUploadToken(selectedAlbum.id, selectedAlbum.name)}
+                  disabled={creatingToken}
+                  className="bg-purple-600 text-white px-4 py-2 rounded-md text-sm hover:bg-purple-700 disabled:opacity-50"
+                >
+                  {creatingToken ? "Đang tạo..." : "📲 QR Upload"}
+                </button>
               </div>
             </div>
             <p className="mb-4 text-sm text-gray-500">Ho tro upload JPG, PNG, WebP, HEIC/HEIF.</p>
@@ -370,5 +414,57 @@ export default function AlbumsPage() {
         )}
       </div>
     </div>
+
+      {/* QR Upload Modal */}
+      {qrModal && (
+        <div
+          className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
+          onClick={() => setQrModal(null)}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-2xl p-6 max-w-sm w-full"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-lg font-bold text-gray-800">📲 QR Upload</h2>
+              <button onClick={() => setQrModal(null)} className="text-gray-400 hover:text-gray-600 text-xl leading-none">&times;</button>
+            </div>
+            <p className="text-sm text-gray-500 mb-1">Album: <span className="font-medium text-gray-700">{qrModal.albumName}</span></p>
+            <p className="text-sm text-gray-500 mb-4">
+              Hết hạn: {new Date(qrModal.expiresAt).toLocaleString("vi-VN")} · Tối đa {qrModal.maxUploads} ảnh
+            </p>
+            <div className="flex justify-center mb-4">
+              <img src={qrModal.qrDataUrl} alt="QR Code upload" className="w-48 h-48" />
+            </div>
+            <div className="bg-gray-50 rounded-lg p-3 mb-4">
+              <p className="text-xs text-gray-500 break-all font-mono">{qrModal.url}</p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={() => {
+                  if (navigator.clipboard && window.isSecureContext) {
+                    navigator.clipboard.writeText(qrModal.url).then(() => alert("Đã copy link!"));
+                  } else {
+                    const ta = document.createElement("textarea");
+                    ta.value = qrModal.url; ta.style.position = "fixed"; ta.style.left = "-9999px";
+                    document.body.appendChild(ta); ta.select(); document.execCommand("copy");
+                    document.body.removeChild(ta); alert("Đã copy link!");
+                  }
+                }}
+                className="flex-1 bg-blue-600 text-white py-2 rounded-lg text-sm hover:bg-blue-700"
+              >
+                📋 Copy Link
+              </button>
+              <button
+                onClick={() => setQrModal(null)}
+                className="flex-1 bg-gray-100 text-gray-700 py-2 rounded-lg text-sm hover:bg-gray-200"
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

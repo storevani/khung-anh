@@ -7,17 +7,27 @@ export async function POST(
 ) {
   const device = await prisma.device.findUnique({
     where: { slug: params.slug },
-    select: { id: true },
+    select: { id: true, pendingCommand: true, commandVersion: true },
   });
 
   if (!device) {
     return NextResponse.json({ error: "Device not found" }, { status: 404 });
   }
 
+  const command = device.pendingCommand;
+
+  // Update lastSeenAt and clear delivered command in one write
   await prisma.device.update({
     where: { id: device.id },
-    data: { lastSeenAt: new Date() },
+    data: {
+      lastSeenAt: new Date(),
+      pendingCommand: null,
+    },
   });
 
-  return NextResponse.json({ success: true });
+  return NextResponse.json({
+    ok: true,
+    command: command ?? null,
+    commandVersion: device.commandVersion,
+  });
 }

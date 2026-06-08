@@ -13,6 +13,7 @@ model Album {
   photos    Photo[]
   devices   Device[]
   schedules Schedule[]
+  uploadTokens UploadToken[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
@@ -51,6 +52,8 @@ model Device {
   album          Album?   @relation(fields: [albumId], references: [id], onDelete: SetNull)
   schedules      Schedule[]
   pairingSessions PairingSession[]
+  pendingCommand   String?
+  commandVersion   Int      @default(0)
 }
 
 model Schedule {
@@ -78,4 +81,16 @@ model PairingSession {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   device    Device?  @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+}
+
+model UploadToken {
+  id          String   @id @default(cuid())
+  token       String   @unique
+  albumId     String
+  expiresAt   DateTime
+  maxUploads  Int      @default(50)
+  usedCount   Int      @default(0)
+  label       String   @default("")
+  createdAt   DateTime @default(now())
+  album       Album    @relation(fields: [albumId], references: [id], onDelete: Cascade)
 }

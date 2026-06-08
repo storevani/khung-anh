@@ -108,35 +108,75 @@ export default function PlayerPage() {
   const [cursorVisible, setCursorVisible] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [wakeLockState, setWakeLockState] = useState<WakeLockState>("pending");
+  const [isOffline, setIsOffline] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
+  const [slideshowKey, setSlideshowKey] = useState(0);
   const playerRef = useRef<HTMLDivElement | null>(null);
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
   const cursorTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const wakeLockRef = useRef<AppWakeLockSentinel | null>(null);
   const shuffledRef = useRef<number[]>([]);
+  const dataRef = useRef<PlayerData | null>(null);
+
+  useEffect(() => { dataRef.current = data; }, [data]);
+
+  const loadFromCache = useCallback((key: string) => {
+    try {
+      const cached = localStorage.getItem(key);
+      if (cached) {
+        const d = JSON.parse(cached) as PlayerData;
+        if (!dataRef.current) {
+          setData(d);
+          setError("");
+          if (d.device?.mode === "random" && d.photos?.length > 0 && shuffledRef.current.length === 0) {
+            const indices = d.photos.map((_: unknown, i: number) => i);
+            for (let i = indices.length - 1; i > 0; i--) {
+              const j = Math.floor(Math.random() * (i + 1));
+              [indices[i], indices[j]] = [indices[j], indices[i]];
+            }
+            shuffledRef.current = indices;
+          }
+        }
+        setIsOffline(true);
+      } else {
+        if (!dataRef.current) setError("Lỗi kết nối");
+        setIsOffline(true);
+      }
+    } catch {
+      if (!dataRef.current) setError("Lỗi kết nối");
+      setIsOffline(true);
+    }
+  }, []);
 
   const fetchConfig = useCallback(async () => {
+    const key = `player_cache_${slug}`;
     try {
       const res = await fetch(`/api/player/${slug}/config`);
       if (res.ok) {
         const d = await res.json();
+        try { localStorage.setItem(key, JSON.stringify(d)); } catch { /* storage full */ }
         setData(d);
+        setIsOffline(false);
         setError("");
-        // If mode is random, reshuffle
         if (d.device?.mode === "random" && d.photos?.length > 0) {
-          const indices = d.photos.map((_: unknown, i: number) => i);
-          for (let i = indices.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
-            [indices[i], indices[j]] = [indices[j], indices[i]];
+          if (shuffledRef.current.length !== d.photos.length) {
+            const indices = d.photos.map((_: unknown, i: number) => i);
+            for (let i = indices.length - 1; i > 0; i--) {
+              const j = Math.floor(Math.random() * (i + 1));
+              [indices[i], indices[j]] = [indices[j], indices[i]];
+            }
+            shuffledRef.current = indices;
           }
-          shuffledRef.current = indices;
         }
       } else if (res.status === 404) {
         setError("Thiết bị không tồn tại");
+      } else {
+        loadFromCache(key);
       }
     } catch {
-      setError("Lỗi kết nối");
+      loadFromCache(key);
     }
-  }, [slug]);
+  }, [slug, loadFromCache]);
 
   // Fetch config every 30s
   useEffect(() => {
@@ -145,11 +185,57 @@ export default function PlayerPage() {
     return () => clearInterval(configInterval);
   }, [fetchConfig]);
 
+  const handleCommand = useCallback((cmd: string) => {
+    switch (cmd) {
+      case "next":
+        setFade(false);
+        setTimeout(() => {
+          setCurrentIndex((prev) => prev + 1);
+          setTransitionSeed((prev) => prev + 1);
+          setFade(true);
+          setSlideshowKey((k) => k + 1);
+        }, 700);
+        break;
+      case "prev":
+        setFade(false);
+        setTimeout(() => {
+          setCurrentIndex((prev) => {
+            const len = dataRef.current?.photos?.length ?? 1;
+            return ((prev - 1) + len) % len;
+          });
+          setTransitionSeed((prev) => prev + 1);
+          setFade(true);
+          setSlideshowKey((k) => k + 1);
+        }, 700);
+        break;
+      case "pause":
+        setIsPaused(true);
+        break;
+      case "resume":
+        setIsPaused(false);
+        setSlideshowKey((k) => k + 1);
+        break;
+      case "reload":
+        window.location.reload();
+        break;
+      case "clear_cache":
+        try { localStorage.removeItem(`player_cache_${slug}`); } catch { /* ignore */ }
+        setIsOffline(false);
+        break;
+    }
+  }, [slug]);
+
   // Heartbeat every 15s
   useEffect(() => {
     const heartbeat = async () => {
       try {
-        await fetch(`/api/player/${slug}/heartbeat`, { method: "POST" });
+        const res = await fetch(`/api/player/${slug}/heartbeat`, { method: "POST" });
+        if (res.ok) {
+          const body = await res.json().catch(() => ({}));
+          if (body.command) {
+            handleCommand(body.command);
+          }
+        }
       } catch {
         // ignore
       }
@@ -157,7 +243,7 @@ export default function PlayerPage() {
     heartbeat();
     const hbInterval = setInterval(heartbeat, 15000);
     return () => clearInterval(hbInterval);
-  }, [slug]);
+  }, [slug, handleCommand]);
 
   // Clock update every second
   useEffect(() => {
@@ -235,7 +321,7 @@ export default function PlayerPage() {
 
   // Photo slideshow
   useEffect(() => {
-    if (!data || !data.photos || data.photos.length === 0) return;
+    if (!data || !data.photos || data.photos.length === 0 || isPaused) return;
 
     const interval = (data.device?.intervalSeconds || 10) * 1000;
 
@@ -251,7 +337,7 @@ export default function PlayerPage() {
     return () => {
       if (intervalRef.current) clearInterval(intervalRef.current);
     };
-  }, [data]);
+  }, [data, isPaused, slideshowKey]);
 
   const getPositionClass = (pos: string) => {
     switch (pos) {
@@ -350,12 +436,17 @@ export default function PlayerPage() {
         >
           {isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"}
         </button>
-        <div
-          className={`absolute bottom-4 left-4 z-30 rounded-md bg-black/35 px-3 py-2 text-xs text-white/80 ring-1 ring-white/10 transition-opacity ${
-            cursorVisible ? "opacity-100" : "pointer-events-none opacity-0"
-          }`}
-        >
-          {wakeLockLabel}
+        <div className={`absolute bottom-4 left-4 z-30 flex flex-col gap-2 items-start transition-opacity ${
+          cursorVisible ? "opacity-100" : "pointer-events-none opacity-0"
+        }`}>
+          {isOffline && (
+            <div className="rounded-md bg-orange-500/85 px-3 py-1.5 text-xs text-white ring-1 ring-orange-400/30 backdrop-blur-sm">
+              📡 Offline — dùng cache
+            </div>
+          )}
+          <div className="rounded-md bg-black/35 px-3 py-2 text-xs text-white/80 ring-1 ring-white/10 backdrop-blur-sm">
+            {wakeLockLabel}
+          </div>
         </div>
         {data.device.showClock && (
           <div className={`absolute ${getPositionClass(data.device.widgetPosition)} text-white pointer-events-none`}>
@@ -440,12 +531,17 @@ export default function PlayerPage() {
       >
         {isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"}
       </button>
-      <div
-        className={`absolute bottom-4 left-4 z-30 rounded-md bg-black/35 px-3 py-2 text-xs text-white/80 ring-1 ring-white/10 backdrop-blur-sm transition-opacity ${
-          cursorVisible ? "opacity-100" : "pointer-events-none opacity-0"
-        }`}
-      >
-        {wakeLockLabel}
+      <div className={`absolute bottom-4 left-4 z-30 flex flex-col gap-2 items-start transition-opacity ${
+        cursorVisible ? "opacity-100" : "pointer-events-none opacity-0"
+      }`}>
+        {isOffline && (
+          <div className="rounded-md bg-orange-500/85 px-3 py-1.5 text-xs text-white ring-1 ring-orange-400/30 backdrop-blur-sm">
+            📡 Offline — dùng cache
+          </div>
+        )}
+        <div className="rounded-md bg-black/35 px-3 py-2 text-xs text-white/80 ring-1 ring-white/10 backdrop-blur-sm">
+          {wakeLockLabel}
+        </div>
       </div>
 
       {/* Widget: Clock & Calendar */}
@@ -463,6 +559,12 @@ export default function PlayerPage() {
               <MiniCalendar />
             </div>
           )}
+        </div>
+      )}
+
+      {isPaused && (
+        <div className="absolute inset-0 flex items-center justify-center z-20 pointer-events-none">
+          <div className="text-white/40 text-8xl">⏸</div>
         </div>
       )}
     </div>
