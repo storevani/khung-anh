@@ -9,7 +9,7 @@ const VALID_MODES = ["sequential", "random"];
 const VALID_POSITIONS = ["top-right", "top-left", "bottom-right", "bottom-left"];
 
 export async function POST(req: NextRequest) {
-  if (!isAuthenticated()) {
+  if (!(await isAuthenticated())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

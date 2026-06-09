@@ -31,7 +31,7 @@ async function getDirSize(dir: string): Promise<number> {
 }
 
 export async function GET() {
-  if (!isAuthenticated()) {
+  if (!(await isAuthenticated())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -55,7 +55,7 @@ export async function GET() {
   const dbRelPath = rawDbUrl.replace(/^file:/, "");
   const dbAbsPath = path.isAbsolute(dbRelPath)
     ? dbRelPath
-    : path.resolve(process.cwd(), dbRelPath);
+    : path.resolve(/*turbopackIgnore: true*/ process.cwd(), dbRelPath);
   const dbStat = await fs.stat(dbAbsPath).catch(() => null);
 
   return NextResponse.json({

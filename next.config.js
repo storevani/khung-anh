@@ -3,9 +3,7 @@ const nextConfig = {
   images: {
     remotePatterns: [],
   },
-  experimental: {
-    serverComponentsExternalPackages: ["sharp", "@prisma/client"],
-  },
+  serverExternalPackages: ["sharp", "@prisma/client"],
 };
 
 module.exports = nextConfig;

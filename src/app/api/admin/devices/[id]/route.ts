@@ -6,14 +6,15 @@ import { isValidImageFit } from "@/lib/device";
 
 export async function GET(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{id: string}> }
 ) {
-  if (!isAuthenticated()) {
+  const { id } = await params;
+  if (!(await isAuthenticated())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const device = await prisma.device.findUnique({
-    where: { id: params.id },
+    where: { id: id },
     include: { album: true },
   });
 
@@ -26,9 +27,10 @@ export async function GET(
 
 export async function PUT(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{id: string}> }
 ) {
-  if (!isAuthenticated()) {
+  const { id } = await params;
+  if (!(await isAuthenticated())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -72,7 +74,7 @@ export async function PUT(
       );
     }
     const existing = await prisma.device.findUnique({ where: { slug: newSlug } });
-    if (existing && existing.id !== params.id) {
+    if (existing && existing.id !== id) {
       return NextResponse.json(
         { error: `Slug "${newSlug}" đã tồn tại.` },
         { status: 409 }
@@ -82,7 +84,7 @@ export async function PUT(
   }
 
   const device = await prisma.device.update({
-    where: { id: params.id },
+    where: { id: id },
     data,
     include: { album: true },
   });
@@ -92,13 +94,14 @@ export async function PUT(
 
 export async function DELETE(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{id: string}> }
 ) {
-  if (!isAuthenticated()) {
+  const { id } = await params;
+  if (!(await isAuthenticated())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  await prisma.device.delete({ where: { id: params.id } });
+  await prisma.device.delete({ where: { id: id } });
 
   return NextResponse.json({ success: true });
 }

@@ -32,8 +32,8 @@ export function verifySessionToken(token: string): boolean {
   }
 }
 
-export function setSessionCookie(token: string) {
-  cookies().set(SESSION_COOKIE, token, {
+export async function setSessionCookie(token: string) {
+  (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true,
     secure: false,
     sameSite: "lax",
@@ -42,16 +42,16 @@ export function setSessionCookie(token: string) {
   });
 }
 
-export function clearSessionCookie() {
-  cookies().delete(SESSION_COOKIE);
+export async function clearSessionCookie() {
+  (await cookies()).delete(SESSION_COOKIE);
 }
 
-export function getSessionToken(): string | undefined {
-  return cookies().get(SESSION_COOKIE)?.value;
+export async function getSessionToken(): Promise<string | undefined> {
+  return (await cookies()).get(SESSION_COOKIE)?.value;
 }
 
-export function isAuthenticated(): boolean {
-  const token = getSessionToken();
+export async function isAuthenticated(): Promise<boolean> {
+  const token = await getSessionToken();
   if (!token) return false;
   return verifySessionToken(token);
 }

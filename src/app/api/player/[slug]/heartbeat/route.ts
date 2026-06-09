@@ -3,10 +3,11 @@ import { prisma } from "@/lib/db";
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: { slug: string } }
+  { params }: { params: Promise<{slug: string}> }
 ) {
+  const { slug } = await params;
   const device = await prisma.device.findUnique({
-    where: { slug: params.slug },
+    where: { slug: slug },
     select: { id: true, pendingCommand: true, commandVersion: true },
   });
 

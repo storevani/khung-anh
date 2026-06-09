@@ -6,13 +6,14 @@ import { resolveOriginalPath, resolveThumbnailPath } from "@/lib/photos";
 
 export async function DELETE(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{id: string}> }
 ) {
-  if (!isAuthenticated()) {
+  const { id } = await params;
+  if (!(await isAuthenticated())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const photo = await prisma.photo.findUnique({ where: { id: params.id } });
+  const photo = await prisma.photo.findUnique({ where: { id: id } });
   if (!photo) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
@@ -28,7 +29,7 @@ export async function DELETE(
     }
   }
 
-  await prisma.photo.delete({ where: { id: params.id } });
+  await prisma.photo.delete({ where: { id: id } });
 
   return NextResponse.json({ success: true });
 }

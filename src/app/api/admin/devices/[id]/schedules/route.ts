@@ -5,14 +5,15 @@ import { hasScheduleOverlap, validateScheduleInput } from "@/lib/schedule";
 
 export async function GET(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{id: string}> }
 ) {
-  if (!isAuthenticated()) {
+  const { id } = await params;
+  if (!(await isAuthenticated())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const schedules = await prisma.schedule.findMany({
-    where: { deviceId: params.id },
+    where: { deviceId: id },
     include: { album: true },
     orderBy: [{ startTime: "asc" }, { createdAt: "asc" }],
   });
@@ -22,13 +23,14 @@ export async function GET(
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{id: string}> }
 ) {
-  if (!isAuthenticated()) {
+  const { id } = await params;
+  if (!(await isAuthenticated())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const device = await prisma.device.findUnique({ where: { id: params.id } });
+  const device = await prisma.device.findUnique({ where: { id: id } });
   if (!device) {
     return NextResponse.json({ error: "Device not found" }, { status: 404 });
   }
@@ -43,7 +45,7 @@ export async function POST(
   }
 
   const existing = await prisma.schedule.findMany({
-    where: { deviceId: params.id, enabled: true },
+    where: { deviceId: id, enabled: true },
   });
   const daysOfWeek = JSON.stringify(input.daysOfWeek);
   if (input.enabled && hasScheduleOverlap(existing, { id: "", ...input, daysOfWeek })) {
@@ -51,7 +53,7 @@ export async function POST(
   }
 
   const schedule = await prisma.schedule.create({
-    data: { ...input, daysOfWeek, deviceId: params.id },
+    data: { ...input, daysOfWeek, deviceId: id },
     include: { album: true },
   });
   return NextResponse.json(schedule, { status: 201 });

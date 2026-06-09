@@ -6,9 +6,10 @@ import { getEffectivePlaybackForSlug } from "@/lib/playback";
 
 export async function GET(
   req: NextRequest,
-  { params }: { params: { slug: string; filename: string } }
+  { params }: { params: Promise<{slug: string; filename: string}> }
 ) {
-  const playback = await getEffectivePlaybackForSlug(params.slug);
+  const { slug, filename } = await params;
+  const playback = await getEffectivePlaybackForSlug(slug);
 
   if (!playback?.albumId || playback.state !== "play") {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -17,7 +18,7 @@ export async function GET(
   const photo = await prisma.photo.findFirst({
     where: {
       albumId: playback.albumId,
-      filename: params.filename,
+      filename: filename,
     },
   });
 

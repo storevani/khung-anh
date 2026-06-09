@@ -7,13 +7,14 @@ import { storePhoto } from "@/lib/store-photo";
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{id: string}> }
 ) {
-  if (!isAuthenticated()) {
+  const { id } = await params;
+  if (!(await isAuthenticated())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const album = await prisma.album.findUnique({ where: { id: params.id } });
+  const album = await prisma.album.findUnique({ where: { id: id } });
   if (!album) {
     return NextResponse.json({ error: "Album not found" }, { status: 404 });
   }
@@ -29,7 +30,7 @@ export async function POST(
     return NextResponse.json({ error: "Tối đa 20 URL mỗi lần import" }, { status: 400 });
   }
 
-  let sortOrder = await prisma.photo.count({ where: { albumId: params.id } });
+  let sortOrder = await prisma.photo.count({ where: { albumId: id } });
   const imported = [];
   const failed: Array<{ url: string; reason: string }> = [];
 
@@ -39,7 +40,7 @@ export async function POST(
       const image = await fetchPublicImage(url);
       const originalName = path.basename(new URL(image.finalUrl).pathname) || `import-${sortOrder}`;
       const photo = await storePhoto({
-        albumId: params.id,
+        albumId: id,
         originalName,
         sourceMimeType: image.contentType,
         buffer: image.buffer,

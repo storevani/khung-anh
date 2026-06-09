@@ -6,14 +6,15 @@ import { resolveRelativePhotoPath } from "@/lib/photos";
 
 export async function GET(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{id: string}> }
 ) {
-  if (!isAuthenticated()) {
+  const { id } = await params;
+  if (!(await isAuthenticated())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const album = await prisma.album.findUnique({
-    where: { id: params.id },
+    where: { id: id },
     include: {
       photos: { orderBy: { sortOrder: "asc" } },
       _count: { select: { photos: true } },
@@ -28,7 +29,7 @@ export async function GET(
     ...album,
     photos: album.photos.map((photo) => ({
       ...photo,
-      url: `/api/admin/albums/${params.id}/photo/${photo.filename}`,
+      url: `/api/admin/albums/${id}/photo/${photo.filename}`,
       thumbnailUrl: photo.thumbnailPath
         ? `/api/admin/photos/${photo.id}/thumbnail`
         : null,
@@ -38,9 +39,10 @@ export async function GET(
 
 export async function PUT(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{id: string}> }
 ) {
-  if (!isAuthenticated()) {
+  const { id } = await params;
+  if (!(await isAuthenticated())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -52,7 +54,7 @@ export async function PUT(
   }
 
   const album = await prisma.album.update({
-    where: { id: params.id },
+    where: { id: id },
     data: { name: name.trim() },
   });
 
@@ -61,17 +63,18 @@ export async function PUT(
 
 export async function DELETE(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{id: string}> }
 ) {
-  if (!isAuthenticated()) {
+  const { id } = await params;
+  if (!(await isAuthenticated())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   await prisma.album.delete({
-    where: { id: params.id },
+    where: { id: id },
   });
   try {
-    await rm(resolveRelativePhotoPath(params.id), { recursive: true, force: true });
+    await rm(resolveRelativePhotoPath(id), { recursive: true, force: true });
   } catch {
     // Keep the DB deletion successful if the filesystem was already cleaned up or is read-only.
   }

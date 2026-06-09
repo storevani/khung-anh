@@ -6,16 +6,17 @@ import { resolveOriginalPath } from "@/lib/photos";
 
 export async function GET(
   req: NextRequest,
-  { params }: { params: { id: string; filename: string } }
+  { params }: { params: Promise<{id: string; filename: string}> }
 ) {
-  if (!isAuthenticated()) {
+  const { id, filename } = await params;
+  if (!(await isAuthenticated())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const photo = await prisma.photo.findFirst({
     where: {
-      albumId: params.id,
-      filename: params.filename,
+      albumId: id,
+      filename: filename,
     },
   });
 

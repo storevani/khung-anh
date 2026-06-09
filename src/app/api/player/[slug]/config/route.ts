@@ -4,9 +4,10 @@ import { getEffectivePlaybackForSlug } from "@/lib/playback";
 
 export async function GET(
   req: NextRequest,
-  { params }: { params: { slug: string } }
+  { params }: { params: Promise<{slug: string}> }
 ) {
-  const playback = await getEffectivePlaybackForSlug(params.slug);
+  const { slug } = await params;
+  const playback = await getEffectivePlaybackForSlug(slug);
   if (!playback) {
     return NextResponse.json({ error: "Device not found" }, { status: 404 });
   }
@@ -52,9 +53,9 @@ export async function GET(
       ? album.photos.map((photo) => ({
           id: photo.id,
           filename: photo.filename,
-          url: `/api/player/${params.slug}/photo/${photo.filename}`,
+          url: `/api/player/${slug}/photo/${photo.filename}`,
           thumbnailUrl: photo.thumbnailPath
-            ? `/api/player/${params.slug}/thumbnail/${photo.id}`
+            ? `/api/player/${slug}/thumbnail/${photo.id}`
             : null,
         }))
       : [],

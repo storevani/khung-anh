@@ -22,10 +22,11 @@ async function getValidToken(token: string) {
 
 export async function GET(
   req: NextRequest,
-  { params }: { params: { token: string } }
+  { params }: { params: Promise<{token: string}> }
 ) {
+  const { token } = await params;
   const record = await prisma.uploadToken.findUnique({
-    where: { token: params.token },
+    where: { token: token },
     include: { album: { select: { name: true } } },
   });
 
@@ -48,9 +49,10 @@ export async function GET(
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: { token: string } }
+  { params }: { params: Promise<{token: string}> }
 ) {
-  const record = await getValidToken(params.token);
+  const { token } = await params;
+  const record = await getValidToken(token);
   if (!record) {
     return NextResponse.json({ error: "Token không hợp lệ hoặc đã hết hạn" }, { status: 403 });
   }

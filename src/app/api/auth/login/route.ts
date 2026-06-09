@@ -10,7 +10,7 @@ export async function POST(req: NextRequest) {
 
   if (username === adminUser && password === adminPass) {
     const token = createSessionToken(username);
-    setSessionCookie(token);
+    await setSessionCookie(token);
     return NextResponse.json({ success: true });
   }
 

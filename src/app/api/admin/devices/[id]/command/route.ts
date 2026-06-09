@@ -7,9 +7,10 @@ type Command = (typeof VALID_COMMANDS)[number];
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{id: string}> }
 ) {
-  if (!isAuthenticated()) {
+  const { id } = await params;
+  if (!(await isAuthenticated())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -23,13 +24,13 @@ export async function POST(
     );
   }
 
-  const device = await prisma.device.findUnique({ where: { id: params.id }, select: { id: true } });
+  const device = await prisma.device.findUnique({ where: { id: id }, select: { id: true } });
   if (!device) {
     return NextResponse.json({ error: "Device not found" }, { status: 404 });
   }
 
   await prisma.device.update({
-    where: { id: params.id },
+    where: { id: id },
     data: {
       pendingCommand: action,
       commandVersion: { increment: 1 },

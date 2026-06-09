@@ -5,13 +5,14 @@ import { hasScheduleOverlap, validateScheduleInput } from "@/lib/schedule";
 
 export async function PUT(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{id: string}> }
 ) {
-  if (!isAuthenticated()) {
+  const { id } = await params;
+  if (!(await isAuthenticated())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const current = await prisma.schedule.findUnique({ where: { id: params.id } });
+  const current = await prisma.schedule.findUnique({ where: { id: id } });
   if (!current) {
     return NextResponse.json({ error: "Schedule not found" }, { status: 404 });
   }
@@ -34,7 +35,7 @@ export async function PUT(
   }
 
   const schedule = await prisma.schedule.update({
-    where: { id: params.id },
+    where: { id: id },
     data: { ...input, daysOfWeek },
     include: { album: true },
   });
@@ -43,12 +44,13 @@ export async function PUT(
 
 export async function DELETE(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{id: string}> }
 ) {
-  if (!isAuthenticated()) {
+  const { id } = await params;
+  if (!(await isAuthenticated())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  await prisma.schedule.delete({ where: { id: params.id } });
+  await prisma.schedule.delete({ where: { id: id } });
   return NextResponse.json({ success: true });
 }

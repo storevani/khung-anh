@@ -3,7 +3,7 @@ import fs from "fs";
 
 export function getPhotosDir(): string {
   // Docker: /app/data/photos, dev: <cwd>/data/photos
-  const base = process.env.PHOTOS_DIR || path.join(process.cwd(), "data", "photos");
+  const base = process.env.PHOTOS_DIR || path.join(/*turbopackIgnore: true*/ process.cwd(), "data", "photos");
   if (!fs.existsSync(base)) {
     fs.mkdirSync(base, { recursive: true });
   }

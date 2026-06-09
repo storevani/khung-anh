@@ -5,14 +5,15 @@ import crypto from "crypto";
 
 export async function GET(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{id: string}> }
 ) {
-  if (!isAuthenticated()) {
+  const { id } = await params;
+  if (!(await isAuthenticated())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const tokens = await prisma.uploadToken.findMany({
-    where: { albumId: params.id, expiresAt: { gt: new Date() } },
+    where: { albumId: id, expiresAt: { gt: new Date() } },
     orderBy: { createdAt: "desc" },
   });
 
@@ -21,13 +22,14 @@ export async function GET(
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{id: string}> }
 ) {
-  if (!isAuthenticated()) {
+  const { id } = await params;
+  if (!(await isAuthenticated())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const album = await prisma.album.findUnique({ where: { id: params.id } });
+  const album = await prisma.album.findUnique({ where: { id: id } });
   if (!album) {
     return NextResponse.json({ error: "Album not found" }, { status: 404 });
   }
@@ -41,7 +43,7 @@ export async function POST(
   const expiresAt = new Date(Date.now() + ttlHours * 3600 * 1000);
 
   const uploadToken = await prisma.uploadToken.create({
-    data: { token, albumId: params.id, expiresAt, maxUploads, label },
+    data: { token, albumId: id, expiresAt, maxUploads, label },
   });
 
   return NextResponse.json(uploadToken, { status: 201 });
@@ -49,9 +51,10 @@ export async function POST(
 
 export async function DELETE(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{id: string}> }
 ) {
-  if (!isAuthenticated()) {
+  const { id } = await params;
+  if (!(await isAuthenticated())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -62,7 +65,7 @@ export async function DELETE(
   }
 
   await prisma.uploadToken.deleteMany({
-    where: { id: tokenId, albumId: params.id },
+    where: { id: tokenId, albumId: id },
   });
 
   return NextResponse.json({ success: true });
