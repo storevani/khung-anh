@@ -4,8 +4,8 @@
 
 ## Stack hiện tại
 
-- Next.js App Router 14.x
-- React 18
+- Next.js App Router 16.x
+- React 19
 - TypeScript
 - Tailwind CSS
 - Prisma ORM
@@ -50,6 +50,8 @@ Ví dụ cấu hình:
 ```env
 ADMIN_USER=admin
 ADMIN_PASSWORD=your-secure-password
+ADMIN_SESSION_SECRET=your-long-random-session-secret
+ADMIN_COOKIE_SECURE=false
 DATABASE_URL="file:/app/data/app.db"
 MAX_UPLOAD_MB=20
 TZ=Asia/Ho_Chi_Minh
@@ -60,12 +62,14 @@ Biến môi trường:
 | Biến | Mô tả | Mặc định |
 | --- | --- | --- |
 | `ADMIN_USER` | Tài khoản admin | `admin` |
-| `ADMIN_PASSWORD` | Mật khẩu admin | `changeme123` |
+| `ADMIN_PASSWORD` | Mật khẩu admin | bắt buộc khi chạy Docker/production |
+| `ADMIN_SESSION_SECRET` | Secret ký cookie phiên admin, nên khác mật khẩu | dùng `ADMIN_PASSWORD` nếu bỏ trống |
+| `ADMIN_COOKIE_SECURE` | Bật cookie `Secure` khi chạy HTTPS | `false` |
 | `DATABASE_URL` | SQLite database URL | `file:/app/data/app.db` |
 | `MAX_UPLOAD_MB` | Giới hạn upload/import ảnh theo MB | `20` |
 | `TZ` | Múi giờ dùng cho lịch chiếu | `Asia/Ho_Chi_Minh` |
 
-Đổi `ADMIN_PASSWORD` trước khi chạy production.
+Đổi `ADMIN_PASSWORD` trước khi chạy production. Khi dùng Docker Compose, app sẽ yêu cầu biến này thay vì dùng mật khẩu mặc định. Nếu chỉ chạy HTTP trong LAN, giữ `ADMIN_COOKIE_SECURE=false`; chỉ bật `true` khi truy cập admin qua HTTPS.
 
 ## Chạy bằng Docker Compose
 

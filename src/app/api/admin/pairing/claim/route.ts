@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { isAuthenticated } from "@/lib/auth";
-import { isValidImageFit } from "@/lib/device";
+import { isValidImageFit, parseIntervalSeconds } from "@/lib/device";
 import { normalizePairingCode, isValidPairingCode } from "@/lib/pairing";
 import { generateSlug, slugify } from "@/lib/utils";
 
@@ -17,13 +17,14 @@ export async function POST(req: NextRequest) {
   const code = normalizePairingCode(body.code);
   const name = typeof body.name === "string" ? body.name.trim() : "";
   const albumId = typeof body.albumId === "string" && body.albumId ? body.albumId : null;
-  const intervalSeconds = parseInt(body.intervalSeconds, 10) || 10;
+  const intervalSeconds = parseIntervalSeconds(body.intervalSeconds, 10);
   const mode = body.mode || "sequential";
   const imageFit = body.imageFit || "blur-background";
   const widgetPosition = body.widgetPosition || "top-right";
 
   if (!isValidPairingCode(code)) return NextResponse.json({ error: "Mã pairing không hợp lệ" }, { status: 400 });
   if (!name) return NextResponse.json({ error: "Tên thiết bị là bắt buộc" }, { status: 400 });
+  if (intervalSeconds === null) return NextResponse.json({ error: "Interval không hợp lệ" }, { status: 400 });
   if (!VALID_MODES.includes(mode)) return NextResponse.json({ error: "Mode không hợp lệ" }, { status: 400 });
   if (!isValidImageFit(imageFit)) return NextResponse.json({ error: "Image fit không hợp lệ" }, { status: 400 });
   if (!VALID_POSITIONS.includes(widgetPosition)) return NextResponse.json({ error: "Vị trí widget không hợp lệ" }, { status: 400 });

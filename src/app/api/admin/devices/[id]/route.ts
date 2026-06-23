@@ -2,7 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { isAuthenticated } from "@/lib/auth";
 import { isValidSlug } from "@/lib/utils";
-import { isValidImageFit } from "@/lib/device";
+import {
+  isValidDeviceMode,
+  isValidImageFit,
+  isValidWidgetPosition,
+  parseIntervalSeconds,
+} from "@/lib/device";
 
 export async function GET(
   req: NextRequest,
@@ -50,20 +55,62 @@ export async function PUT(
 
   const data: Record<string, unknown> = {};
 
-  if (name !== undefined) data.name = name.trim();
-  if (albumId !== undefined) data.albumId = albumId || null;
-  if (intervalSeconds !== undefined) data.intervalSeconds = parseInt(intervalSeconds, 10);
-  if (mode !== undefined) data.mode = mode;
-  if (showClock !== undefined) data.showClock = showClock;
-  if (showCalendar !== undefined) data.showCalendar = showCalendar;
-  if (widgetPosition !== undefined) data.widgetPosition = widgetPosition;
+  if (name !== undefined) {
+    if (typeof name !== "string" || name.trim().length === 0) {
+      return NextResponse.json({ error: "Name is required" }, { status: 400 });
+    }
+    data.name = name.trim();
+  }
+  if (albumId !== undefined) {
+    const normalizedAlbumId = typeof albumId === "string" && albumId.trim().length > 0 ? albumId.trim() : null;
+    if (normalizedAlbumId && !(await prisma.album.findUnique({ where: { id: normalizedAlbumId } }))) {
+      return NextResponse.json({ error: "Album not found" }, { status: 400 });
+    }
+    data.albumId = normalizedAlbumId;
+  }
+  if (intervalSeconds !== undefined) {
+    const parsedIntervalSeconds = parseIntervalSeconds(intervalSeconds, undefined);
+    if (parsedIntervalSeconds === null) {
+      return NextResponse.json({ error: "intervalSeconds must be between 5 and 3600" }, { status: 400 });
+    }
+    data.intervalSeconds = parsedIntervalSeconds;
+  }
+  if (mode !== undefined) {
+    if (!isValidDeviceMode(mode)) {
+      return NextResponse.json({ error: "Invalid mode" }, { status: 400 });
+    }
+    data.mode = mode;
+  }
+  if (showClock !== undefined) {
+    if (typeof showClock !== "boolean") {
+      return NextResponse.json({ error: "showClock must be boolean" }, { status: 400 });
+    }
+    data.showClock = showClock;
+  }
+  if (showCalendar !== undefined) {
+    if (typeof showCalendar !== "boolean") {
+      return NextResponse.json({ error: "showCalendar must be boolean" }, { status: 400 });
+    }
+    data.showCalendar = showCalendar;
+  }
+  if (widgetPosition !== undefined) {
+    if (!isValidWidgetPosition(widgetPosition)) {
+      return NextResponse.json({ error: "Invalid widgetPosition" }, { status: 400 });
+    }
+    data.widgetPosition = widgetPosition;
+  }
   if (imageFit !== undefined) {
     if (!isValidImageFit(imageFit)) {
       return NextResponse.json({ error: "Invalid imageFit" }, { status: 400 });
     }
     data.imageFit = imageFit;
   }
-  if (scheduleEnabled !== undefined) data.scheduleEnabled = Boolean(scheduleEnabled);
+  if (scheduleEnabled !== undefined) {
+    if (typeof scheduleEnabled !== "boolean") {
+      return NextResponse.json({ error: "scheduleEnabled must be boolean" }, { status: 400 });
+    }
+    data.scheduleEnabled = scheduleEnabled;
+  }
 
   if (slug !== undefined && typeof slug === "string" && slug.trim().length > 0) {
     const newSlug = slug.trim().toLowerCase();

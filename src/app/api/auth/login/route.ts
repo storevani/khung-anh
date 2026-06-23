@@ -6,7 +6,15 @@ export async function POST(req: NextRequest) {
   const { username, password } = body;
 
   const adminUser = process.env.ADMIN_USER || "admin";
-  const adminPass = process.env.ADMIN_PASSWORD || "changeme123";
+  const adminPass = process.env.ADMIN_PASSWORD ||
+    (process.env.NODE_ENV === "production" ? "" : "changeme123");
+
+  if (!adminPass || (process.env.NODE_ENV === "production" && adminPass === "changeme123")) {
+    return NextResponse.json(
+      { error: "ADMIN_PASSWORD must be configured before production use" },
+      { status: 503 }
+    );
+  }
 
   if (username === adminUser && password === adminPass) {
     const token = createSessionToken(username);

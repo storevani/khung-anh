@@ -1,12 +1,15 @@
 import { cookies } from "next/headers";
 import crypto from "crypto";
 
-const SESSION_SECRET = process.env.ADMIN_PASSWORD || "default-secret";
 const SESSION_COOKIE = "admin_session";
 const SESSION_MAX_AGE = 7 * 24 * 60 * 60; // 7 days
 
 function hmac(data: string): string {
-  return crypto.createHmac("sha256", SESSION_SECRET).update(data).digest("hex");
+  const secret = process.env.ADMIN_SESSION_SECRET ||
+    process.env.ADMIN_PASSWORD ||
+    (process.env.NODE_ENV === "production" ? "" : "dev-session-secret");
+  if (!secret) throw new Error("ADMIN_SESSION_SECRET or ADMIN_PASSWORD must be configured");
+  return crypto.createHmac("sha256", secret).update(data).digest("hex");
 }
 
 export function createSessionToken(username: string): string {
@@ -35,7 +38,7 @@ export function verifySessionToken(token: string): boolean {
 export async function setSessionCookie(token: string) {
   (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true,
-    secure: false,
+    secure: process.env.ADMIN_COOKIE_SECURE === "true",
     sameSite: "lax",
     maxAge: SESSION_MAX_AGE,
     path: "/",

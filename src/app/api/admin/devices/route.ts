@@ -2,7 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { isAuthenticated } from "@/lib/auth";
 import { slugify, isValidSlug } from "@/lib/utils";
-import { isValidImageFit } from "@/lib/device";
+import {
+  isValidDeviceMode,
+  isValidImageFit,
+  isValidWidgetPosition,
+  parseIntervalSeconds,
+} from "@/lib/device";
 
 export async function GET() {
   if (!(await isAuthenticated())) {
@@ -42,6 +47,24 @@ export async function POST(req: NextRequest) {
   if (!isValidImageFit(imageFit)) {
     return NextResponse.json({ error: "Invalid imageFit" }, { status: 400 });
   }
+  if (!isValidDeviceMode(mode)) {
+    return NextResponse.json({ error: "Invalid mode" }, { status: 400 });
+  }
+  if (!isValidWidgetPosition(widgetPosition)) {
+    return NextResponse.json({ error: "Invalid widgetPosition" }, { status: 400 });
+  }
+  if (typeof showClock !== "boolean" || typeof showCalendar !== "boolean" || typeof scheduleEnabled !== "boolean") {
+    return NextResponse.json({ error: "Display flags must be boolean" }, { status: 400 });
+  }
+  const parsedIntervalSeconds = parseIntervalSeconds(intervalSeconds);
+  if (parsedIntervalSeconds === null) {
+    return NextResponse.json({ error: "intervalSeconds must be between 5 and 3600" }, { status: 400 });
+  }
+
+  const normalizedAlbumId = typeof albumId === "string" && albumId.trim().length > 0 ? albumId.trim() : null;
+  if (normalizedAlbumId && !(await prisma.album.findUnique({ where: { id: normalizedAlbumId } }))) {
+    return NextResponse.json({ error: "Album not found" }, { status: 400 });
+  }
 
   // Use custom slug if provided, otherwise generate from name
   let slug: string;
@@ -71,8 +94,8 @@ export async function POST(req: NextRequest) {
     data: {
       name: name.trim(),
       slug,
-      albumId: albumId || null,
-      intervalSeconds: parseInt(intervalSeconds, 10) || 10,
+      albumId: normalizedAlbumId,
+      intervalSeconds: parsedIntervalSeconds,
       mode,
       showClock,
       showCalendar,

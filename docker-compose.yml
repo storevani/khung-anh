@@ -7,7 +7,9 @@ services:
       - ./data:/app/data
     environment:
       - ADMIN_USER=${ADMIN_USER:-admin}
-      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-changeme123}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env before starting}
+      - ADMIN_SESSION_SECRET=${ADMIN_SESSION_SECRET:-}
+      - ADMIN_COOKIE_SECURE=${ADMIN_COOKIE_SECURE:-false}
       - DATABASE_URL=file:/app/data/app.db
       - MAX_UPLOAD_MB=${MAX_UPLOAD_MB:-20}
       - TZ=Asia/Ho_Chi_Minh
