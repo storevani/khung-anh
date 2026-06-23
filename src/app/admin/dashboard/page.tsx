@@ -15,6 +15,7 @@ export default function DashboardPage() {
   const [devices, setDevices] = useState<Device[]>([]);
   const [loading, setLoading] = useState(true);
   const [commandingId, setCommandingId] = useState<string | null>(null);
+  const [commandMessage, setCommandMessage] = useState<Record<string, string>>({});
 
   useEffect(() => {
     fetchDevices();
@@ -70,15 +71,28 @@ export default function DashboardPage() {
   const sendCommand = async (deviceId: string, action: string) => {
     setCommandingId(deviceId);
     try {
-      await fetch(`/api/admin/devices/${deviceId}/command`, {
+      const res = await fetch(`/api/admin/devices/${deviceId}/command`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action }),
       });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        setCommandMessage((prev) => ({ ...prev, [deviceId]: body.error || "Không gửi được lệnh" }));
+      } else {
+        setCommandMessage((prev) => ({ ...prev, [deviceId]: `Đã gửi lệnh ${action}` }));
+      }
     } catch {
-      // ignore
+      setCommandMessage((prev) => ({ ...prev, [deviceId]: "Không gửi được lệnh" }));
     } finally {
       setTimeout(() => setCommandingId((prev) => (prev === deviceId ? null : prev)), 1500);
+      setTimeout(() => {
+        setCommandMessage((prev) => {
+          const next = { ...prev };
+          delete next[deviceId];
+          return next;
+        });
+      }, 3000);
     }
   };
 

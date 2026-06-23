@@ -39,8 +39,12 @@ export default function AlbumsPage() {
     expiresAt: string;
     maxUploads: number;
     qrDataUrl: string;
+    label: string;
   } | null>(null);
   const [creatingToken, setCreatingToken] = useState(false);
+  const [tokenOptions, setTokenOptions] = useState({ ttlHours: "4", maxUploads: "50", label: "" });
+  const [draggedPhotoId, setDraggedPhotoId] = useState<string | null>(null);
+  const [reorderSaving, setReorderSaving] = useState(false);
 
   useEffect(() => {
     fetchAlbums();
@@ -160,7 +164,11 @@ export default function AlbumsPage() {
       const res = await fetch(`/api/admin/albums/${albumId}/upload-token`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ttlHours: 4, maxUploads: 50 }),
+        body: JSON.stringify({
+          ttlHours: Number(tokenOptions.ttlHours) || 4,
+          maxUploads: Number(tokenOptions.maxUploads) || 50,
+          label: tokenOptions.label,
+        }),
       });
       if (!res.ok) { alert("Không thể tạo token"); return; }
       const data = await res.json();
@@ -174,11 +182,44 @@ export default function AlbumsPage() {
         expiresAt: data.expiresAt,
         maxUploads: data.maxUploads,
         qrDataUrl,
+        label: data.label || tokenOptions.label,
       });
     } catch (e) {
       alert("Lỗi khi tạo QR: " + (e instanceof Error ? e.message : ""));
     } finally {
       setCreatingToken(false);
+    }
+  };
+
+  const movePhoto = async (targetPhotoId: string) => {
+    if (!selectedAlbum?.photos || !draggedPhotoId || draggedPhotoId === targetPhotoId) return;
+    const photos = selectedAlbum.photos;
+    const fromIndex = photos.findIndex((photo) => photo.id === draggedPhotoId);
+    const toIndex = photos.findIndex((photo) => photo.id === targetPhotoId);
+    if (fromIndex < 0 || toIndex < 0) return;
+
+    const nextPhotos = [...photos];
+    const [moved] = nextPhotos.splice(fromIndex, 1);
+    nextPhotos.splice(toIndex, 0, moved);
+    const orderedPhotos = nextPhotos.map((photo, index) => ({ ...photo, sortOrder: index }));
+    const previousAlbum = selectedAlbum;
+
+    setSelectedAlbum({ ...selectedAlbum, photos: orderedPhotos });
+    setReorderSaving(true);
+    try {
+      const res = await fetch(`/api/admin/albums/${selectedAlbum.id}/photos/reorder`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ photoIds: orderedPhotos.map((photo) => photo.id) }),
+      });
+      if (!res.ok) {
+        setSelectedAlbum(previousAlbum);
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || "Không thể lưu thứ tự ảnh");
+      }
+    } finally {
+      setDraggedPhotoId(null);
+      setReorderSaving(false);
     }
   };
 
@@ -334,6 +375,47 @@ export default function AlbumsPage() {
             </div>
             <p className="mb-4 text-sm text-gray-500">Ho tro upload JPG, PNG, WebP, HEIC/HEIF.</p>
 
+            <div className="bg-white rounded-lg shadow p-4 mb-4">
+              <div className="grid gap-3 md:grid-cols-[1fr_140px_140px] md:items-end">
+                <div>
+                  <label className="block text-xs font-medium text-gray-500 mb-1">Nhãn link upload</label>
+                  <input
+                    value={tokenOptions.label}
+                    onChange={(e) => setTokenOptions({ ...tokenOptions, label: e.target.value })}
+                    placeholder="Ví dụ: Sinh nhật, Du lịch hè..."
+                    className="w-full px-3 py-2 border rounded-md text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-500 mb-1">Hết hạn</label>
+                  <select
+                    value={tokenOptions.ttlHours}
+                    onChange={(e) => setTokenOptions({ ...tokenOptions, ttlHours: e.target.value })}
+                    className="w-full px-3 py-2 border rounded-md text-sm"
+                  >
+                    <option value="1">1 giờ</option>
+                    <option value="4">4 giờ</option>
+                    <option value="8">8 giờ</option>
+                    <option value="24">24 giờ</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-500 mb-1">Số ảnh</label>
+                  <select
+                    value={tokenOptions.maxUploads}
+                    onChange={(e) => setTokenOptions({ ...tokenOptions, maxUploads: e.target.value })}
+                    className="w-full px-3 py-2 border rounded-md text-sm"
+                  >
+                    <option value="10">10 ảnh</option>
+                    <option value="25">25 ảnh</option>
+                    <option value="50">50 ảnh</option>
+                    <option value="100">100 ảnh</option>
+                    <option value="200">200 ảnh</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
             {showImportUrl && (
               <div className="bg-white rounded-lg shadow p-4 mb-4 space-y-3">
                 <textarea
@@ -375,9 +457,22 @@ export default function AlbumsPage() {
             {detailLoading ? (
               <p className="text-gray-500">Đang tải...</p>
             ) : selectedAlbum.photos && selectedAlbum.photos.length > 0 ? (
+              <>
+              <div className="flex items-center justify-between mb-3">
+                <p className="text-sm text-gray-500">Kéo thả ảnh để đổi thứ tự trình chiếu.</p>
+                {reorderSaving && <span className="text-xs text-blue-600">Đang lưu thứ tự...</span>}
+              </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
                 {selectedAlbum.photos.map((photo) => (
-                  <div key={photo.id} className="group relative">
+                  <div
+                    key={photo.id}
+                    draggable
+                    onDragStart={() => setDraggedPhotoId(photo.id)}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={() => movePhoto(photo.id)}
+                    onDragEnd={() => setDraggedPhotoId(null)}
+                    className={`group relative rounded-lg ${draggedPhotoId === photo.id ? "opacity-50 ring-2 ring-blue-400" : ""}`}
+                  >
                     <div className="aspect-square bg-gray-100 rounded-lg overflow-hidden">
                       <img
                         src={photo.thumbnailUrl || photo.url}
@@ -397,10 +492,14 @@ export default function AlbumsPage() {
                     >
                       ✕
                     </button>
+                    <div className="absolute top-1 left-1 bg-black/55 text-white rounded px-1.5 py-0.5 text-[10px] opacity-0 group-hover:opacity-100 transition-opacity">
+                      #{photo.sortOrder + 1}
+                    </div>
                     <p className="text-xs text-gray-500 mt-1 truncate">{photo.originalName}</p>
                   </div>
                 ))}
               </div>
+              </>
             ) : (
               <div className="text-center py-12 text-gray-400 bg-white rounded-lg">
                 Chưa có ảnh. Hãy upload ảnh vào album.
@@ -430,6 +529,9 @@ export default function AlbumsPage() {
               <button onClick={() => setQrModal(null)} className="text-gray-400 hover:text-gray-600 text-xl leading-none">&times;</button>
             </div>
             <p className="text-sm text-gray-500 mb-1">Album: <span className="font-medium text-gray-700">{qrModal.albumName}</span></p>
+            {qrModal.label && (
+              <p className="text-sm text-gray-500 mb-1">Nhãn: <span className="font-medium text-gray-700">{qrModal.label}</span></p>
+            )}
             <p className="text-sm text-gray-500 mb-4">
               Hết hạn: {new Date(qrModal.expiresAt).toLocaleString("vi-VN")} · Tối đa {qrModal.maxUploads} ảnh
             </p>
@@ -455,6 +557,13 @@ export default function AlbumsPage() {
               >
                 📋 Copy Link
               </button>
+              <a
+                href={qrModal.qrDataUrl}
+                download={`upload-${qrModal.albumName}.png`}
+                className="flex-1 bg-purple-600 text-white py-2 rounded-lg text-sm hover:bg-purple-700 text-center"
+              >
+                Tải QR
+              </a>
               <button
                 onClick={() => setQrModal(null)}
                 className="flex-1 bg-gray-100 text-gray-700 py-2 rounded-lg text-sm hover:bg-gray-200"

@@ -14,6 +14,12 @@ interface HealthData {
   serverTime: string;
 }
 
+interface BackupInfo {
+  filename: string;
+  size: number;
+  createdAt: string;
+}
+
 function formatBytes(bytes: number): string {
   if (bytes === 0) return "0 B";
   const k = 1024;
@@ -67,8 +73,10 @@ function StatCard({
 
 export default function HealthPage() {
   const [data, setData] = useState<HealthData | null>(null);
+  const [backups, setBackups] = useState<BackupInfo[]>([]);
   const [loading, setLoading] = useState(true);
   const [lastRefresh, setLastRefresh] = useState<Date | null>(null);
+  const [creatingBackup, setCreatingBackup] = useState(false);
 
   const fetchHealth = async () => {
     try {
@@ -84,8 +92,33 @@ export default function HealthPage() {
     }
   };
 
+  const fetchBackups = async () => {
+    const res = await fetch("/api/admin/backups");
+    if (res.ok) {
+      const body = await res.json();
+      setBackups(body.backups || []);
+    }
+  };
+
+  const createBackup = async () => {
+    setCreatingBackup(true);
+    try {
+      const res = await fetch("/api/admin/backups", { method: "POST" });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert(body.error || "Không thể tạo backup");
+        return;
+      }
+      await fetchBackups();
+      alert("Đã tạo backup");
+    } finally {
+      setCreatingBackup(false);
+    }
+  };
+
   useEffect(() => {
     fetchHealth();
+    fetchBackups();
     const interval = setInterval(fetchHealth, 30_000);
     return () => clearInterval(interval);
   }, []);
@@ -111,7 +144,10 @@ export default function HealthPage() {
             </span>
           )}
           <button
-            onClick={fetchHealth}
+            onClick={() => {
+              fetchHealth();
+              fetchBackups();
+            }}
             className="text-sm bg-gray-100 hover:bg-gray-200 px-3 py-1.5 rounded-md text-gray-600"
           >
             🔄 Làm mới
@@ -157,6 +193,38 @@ export default function HealthPage() {
             status={data.storage.writeable ? "ok" : "error"}
             sub={data.storage.writeable ? "Có thể ghi" : "Không có quyền ghi"}
           />
+        </div>
+      </div>
+
+      <div className="mb-6">
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wider">Backup</h2>
+          <button
+            onClick={createBackup}
+            disabled={creatingBackup}
+            className="text-sm bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white px-3 py-1.5 rounded-md"
+          >
+            {creatingBackup ? "Đang tạo..." : "Tạo backup"}
+          </button>
+        </div>
+        <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+          {backups.length > 0 ? (
+            <div className="divide-y divide-gray-100">
+              {backups.slice(0, 5).map((backup) => (
+                <div key={backup.filename} className="flex items-center justify-between gap-4 px-4 py-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-gray-700 truncate">{backup.filename}</p>
+                    <p className="text-xs text-gray-400">{new Date(backup.createdAt).toLocaleString("vi-VN")}</p>
+                  </div>
+                  <span className="text-sm text-gray-500 flex-shrink-0">{formatBytes(backup.size)}</span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="px-4 py-6 text-sm text-gray-400 text-center">
+              Chưa có file backup nào.
+            </div>
+          )}
         </div>
       </div>
 
